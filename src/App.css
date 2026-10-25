@@ -1254,3 +1254,311 @@ a:focus-visible {
     transform: none;
   }
 }
+
+/* =========================================
+   BONDFLOW — NETWORK STATUS BANNER
+   ========================================= */
+
+.network-status {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 24px 0;
+  padding: 18px 22px;
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 5px 18px rgba(31, 41, 55, 0.04);
+}
+
+.network-status-indicator {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  background: #f3f4f6;
+}
+
+.network-status-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #9ca3af;
+}
+
+.network-status-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.network-status-content strong {
+  display: block;
+  margin-bottom: 5px;
+  color: #1f2937;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.network-status-content p {
+  margin: 0;
+  color: #6b7280;
+  font-size: 13px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.network-status-label {
+  flex-shrink: 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: #fee2e2;
+  color: #991b1b;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.7px;
+}
+
+/* Local Anvil network */
+
+.network-status.network-local {
+  border-color: #a7f3d0;
+  background: #f0fdf7;
+}
+
+.network-status.network-local .network-status-indicator {
+  background: #d1fae5;
+}
+
+.network-status.network-local .network-status-dot {
+  background: #059669;
+  box-shadow: 0 0 0 4px rgba(5, 150, 105, 0.12);
+}
+
+/* Sepolia test network */
+
+.network-status.network-testnet {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+}
+
+.network-status.network-testnet .network-status-indicator {
+  background: #dbeafe;
+}
+
+.network-status.network-testnet .network-status-dot {
+  background: #2563eb;
+  box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.12);
+}
+
+/* Unsupported network */
+
+.network-status.network-error {
+  border-color: #fecaca;
+  background: #fff7f7;
+}
+
+.network-status.network-error .network-status-indicator {
+  background: #fee2e2;
+}
+
+.network-status.network-error .network-status-dot {
+  background: #dc2626;
+  box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.12);
+}
+
+.network-status.network-error .network-status-content strong {
+  color: #991b1b;
+}
+
+/* Wallet disconnected */
+
+.network-status.network-disconnected {
+  border-color: #fde68a;
+  background: #fffbeb;
+}
+
+.network-status.network-disconnected .network-status-indicator {
+  background: #fef3c7;
+}
+
+.network-status.network-disconnected .network-status-dot {
+  background: #d97706;
+  box-shadow: 0 0 0 4px rgba(217, 119, 6, 0.12);
+}
+
+/* Small screens */
+
+@media (max-width: 640px) {
+  .network-status {
+    align-items: flex-start;
+    gap: 12px;
+    margin: 18px 0;
+    padding: 15px;
+  }
+
+  .network-status-indicator {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+  }
+
+  .network-status-content strong {
+    font-size: 14px;
+  }
+
+  .network-status-content p {
+    font-size: 12px;
+  }
+
+  .network-status-label {
+    display: none;
+  }
+}
+
+/* =========================================
+   BONDFLOW - FULL-WIDTH DASHBOARD UPGRADE
+   ========================================= */
+
+/* Prevent padding from increasing element width */
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow-x: hidden;
+}
+
+.app {
+  width: 100%;
+  min-height: 100vh;
+}
+
+/* Make the navigation use the available width */
+.navbar {
+  width: 100%;
+  max-width: none;
+}
+
+/* Remove narrow content constraints */
+.main-content {
+  width: 100%;
+  max-width: none;
+  margin-inline: auto;
+  padding: 32px clamp(20px, 4vw, 64px) 56px;
+}
+
+/* Give the active page room to breathe */
+.main-content > section:not(.hero-section) {
+  width: 100%;
+  max-width: none;
+  margin-inline: auto;
+}
+
+/* Expand portal panels */
+.portal-card,
+.tenant-leases,
+.reputation-showcase {
+  max-width: none;
+}
+
+/* Use available width for card grids */
+.portal-grid,
+.reputation-stats-grid {
+  width: 100%;
+  grid-template-columns: repeat( auto-fit, minmax(min(100%, 260px), 1fr) );
+  gap: 22px;
+}
+
+/* Make the landlord form more spacious */
+.main-content form {
+  width: 100%;
+  max-width: none;
+}
+
+/* Keep form fields responsive */
+.main-content input,
+.main-content select,
+.main-content textarea {
+  max-width: 100%;
+}
+
+/* Prevent long blockchain addresses from breaking layouts */
+.main-content p,
+.main-content code,
+.main-content h1,
+.main-content h2,
+.main-content h3,
+.main-content h4 {
+  overflow-wrap: anywhere;
+}
+
+/* Make the overview hero responsive */
+.hero-section {
+  width: 100%;
+  max-width: none;
+}
+
+/* Tablet and mobile layouts */
+@media (max-width: 900px) {
+  .main-content {
+    padding: 24px 20px 40px;
+  }
+
+  .portal-grid,
+  .reputation-stats-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .main-content {
+    padding: 18px 12px 32px;
+  }
+
+  .portal-grid,
+  .reputation-stats-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .navbar {
+    flex-wrap: wrap;
+  }
+}
+
+/* Fix: let the Create a Lease card span the entire landlord grid */
+.portal-section .portal-grid > section.mx-auto.w-full.max-w-4xl {
+  grid-column: 1 / -1 !important;
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0;
+  margin-inline: 0 !important;
+}
+
+/* Give the lease form more breathing room */
+.portal-section .portal-grid > section.mx-auto.w-full.max-w-4xl > form {
+  width: 100%;
+}
+
+/* Arrange the market-price panel neatly on wide screens */
+.portal-section .portal-grid > section.mx-auto.w-full.max-w-4xl
+  > div.rounded-xl.bg-slate-50 {
+  max-width: none;
+}
+
+/* Ensure the form remains comfortable on smaller screens */
+@media (max-width: 700px) {
+  .portal-section .portal-grid > section.mx-auto.w-full.max-w-4xl {
+    padding: 20px !important;
+  }
+}

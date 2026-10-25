@@ -1,19 +1,39 @@
 import { useState } from 'react';
 import { ConnectButton } from '@rainbow-me/rainbowkit';
-import { useAccount, useBalance } from 'wagmi';
+import { useAccount, useBalance, useChainId } from 'wagmi';
 import './App.css';
-import LandlordLeaseCreation from "./components/LandlordLeaseCreation";
-import TenantLeaseDashboard from "./components/TenantLeaseDashboard";
+import LandlordLeaseCreation from './components/LandlordLeaseCreation';
+import TenantLeaseDashboard from './components/TenantLeaseDashboard';
 import ReputationShowcase from './components/ReputationShowcase';
+
+const ANVIL_CHAIN_ID = 31337;
+const SEPOLIA_CHAIN_ID = 11155111;
 
 function App() {
   const [activeTab, setActiveTab] = useState('overview');
 
   const { address, isConnected } = useAccount();
+  const chainId = useChainId();
 
-  const { data: balance, isLoading: balanceLoading } = useBalance({
-    address,
-  });
+  const { data: balance, isLoading: balanceLoading, isError: balanceError } =
+    useBalance({
+      address,
+      query: {
+        enabled: Boolean(address),
+      },
+    });
+
+  const isAnvil = chainId === ANVIL_CHAIN_ID;
+  const isSepolia = chainId === SEPOLIA_CHAIN_ID;
+  const isSupportedNetwork = isAnvil || isSepolia;
+
+  const networkName = isAnvil
+    ? 'Anvil Local'
+    : isSepolia
+      ? 'Sepolia'
+      : isConnected
+        ? `Unsupported network (${chainId})`
+        : 'Not connected';
 
   const navigation = [
     { id: 'overview', label: 'Overview' },
@@ -24,7 +44,6 @@ function App() {
 
   return (
     <div className="app">
-      {/* Navigation */}
       <header className="navbar">
         <a
           href="#home"
@@ -54,7 +73,6 @@ function App() {
         </div>
       </header>
 
-      {/* Main content */}
       <main className="main-content" id="home">
         <section className="hero-section">
           <div className="hero-content">
@@ -103,7 +121,7 @@ function App() {
             <div className="visual-glow"></div>
 
             <div className="floating-card card-top">
-              <span className="mini-icon purple">↗</span>
+              <span className="mini-icon purple">✦</span>
               <div>
                 <strong>Secure deposits</strong>
                 <small>Smart contract powered</small>
@@ -122,7 +140,7 @@ function App() {
               <div className="dashboard-divider"></div>
 
               <div className="dashboard-stat">
-                <div className="stat-icon">⌂</div>
+                <div className="stat-icon">▤</div>
                 <div>
                   <small>Rental management</small>
                   <strong>One simple platform</strong>
@@ -161,10 +179,52 @@ function App() {
               </div>
               <div>
                 <strong>Built for both sides</strong>
-                <small>Landlords & tenants</small>
+                <small>Landlords &amp; tenants</small>
               </div>
             </div>
           </div>
+        </section>
+
+        {/* Network status and guidance */}
+        <section
+          className={`network-status ${
+            !isConnected
+              ? 'network-disconnected'
+              : !isSupportedNetwork
+                ? 'network-error'
+                : isAnvil
+                  ? 'network-local'
+                  : 'network-testnet'
+          }`}
+          aria-live="polite"
+        >
+          <div className="network-status-indicator">
+            <span className="network-status-dot"></span>
+          </div>
+
+          <div className="network-status-content">
+            <strong>
+              {!isConnected
+                ? 'Wallet not connected'
+                : !isSupportedNetwork
+                  ? 'Unsupported network'
+                  : `Connected to ${networkName}`}
+            </strong>
+
+            <p>
+              {!isConnected
+                ? 'Connect your wallet to check the active blockchain network.'
+                : !isSupportedNetwork
+                  ? `Your wallet is on chain ID ${chainId}. Switch to Anvil Local (31337) for the currently configured contracts.`
+                  : isAnvil
+                    ? 'Your local BondFlow contracts are configured for this network.'
+                    : 'Sepolia is supported by the wallet configuration, but the currently configured contract addresses are for Anvil Local. Do not use contract actions on Sepolia until the contracts are deployed and configured there.'}
+            </p>
+          </div>
+
+          {isConnected && !isSupportedNetwork && (
+            <span className="network-status-label">WRONG NETWORK</span>
+          )}
         </section>
 
         {/* Wallet information */}
@@ -174,6 +234,7 @@ function App() {
               <span className="small-label">WEB3 CONNECTION</span>
               <h2>Your wallet</h2>
             </div>
+
             <span className="connection-badge">
               <span className="status-dot"></span>
               {isConnected ? 'Connected' : 'Not connected'}
@@ -190,18 +251,29 @@ function App() {
               </div>
 
               <div className="wallet-detail">
+                <span className="detail-label">Network</span>
+                <strong>{networkName}</strong>
+              </div>
+
+              <div className="wallet-detail">
                 <span className="detail-label">Wallet balance</span>
                 <strong>
                   {balanceLoading
                     ? 'Loading...'
-                    : balance
-                      ? `${Number(balance.formatted).toFixed(4)} ${balance.symbol}`
-                      : 'Balance unavailable'}
+                    : balanceError
+                      ? 'Balance unavailable'
+                      : balance
+                        ? `${Number(balance.formatted).toFixed(4)} ${balance.symbol}`
+                        : 'Balance unavailable'}
                 </strong>
               </div>
 
               <p className="wallet-note">
-                Your wallet is connected. You can now explore the portals.
+                {isAnvil
+                  ? 'Your wallet is connected to the local development blockchain.'
+                  : isSepolia
+                    ? 'Your wallet is connected to Sepolia. Verify contract deployment before using contract features.'
+                    : 'Switch to a supported network to use BondFlow contract features.'}
               </p>
             </div>
           ) : (
@@ -210,15 +282,14 @@ function App() {
               <div>
                 <h3>Connect your wallet to get started</h3>
                 <p>
-                  Connect a supported wallet to view your address and
-                  balance.
+                  Connect a supported wallet to view your address and balance.
                 </p>
               </div>
             </div>
           )}
         </section>
 
-        {/* Portal views */}
+        {/* Overview */}
         {activeTab === 'overview' && (
           <section className="portal-section">
             <div className="section-heading">
@@ -230,7 +301,7 @@ function App() {
 
             <div className="portal-grid">
               <PortalCard
-                icon="⌂"
+                icon="▤"
                 category="FOR PROPERTY OWNERS"
                 title="Landlord Portal"
                 description="Manage properties, track rental agreements, and oversee security deposits."
@@ -244,7 +315,7 @@ function App() {
               />
 
               <PortalCard
-                icon="♙"
+                icon="◉"
                 category="FOR RENTERS"
                 title="Tenant Portal"
                 description="View rental information, track deposits, and build your rental reputation."
@@ -274,6 +345,7 @@ function App() {
           </section>
         )}
 
+        {/* Landlord portal */}
         {activeTab === 'landlord' && (
           <section className="portal-section">
             <button
@@ -286,23 +358,22 @@ function App() {
             <span className="small-label">PROPERTY OWNER WORKSPACE</span>
             <h2>Landlord Portal</h2>
             <p className="portal-intro">
-              Your starting point for managing rental properties and
-              security deposits.
+              Your starting point for managing rental properties and security deposits.
             </p>
 
             <div className="portal-grid">
               <InfoCard
-                icon="⌂"
+                icon="▤"
                 title="Properties"
                 description="The property management interface will be added here."
               />
               <InfoCard
-                icon="▤"
+                icon="⌑"
                 title="Rental Agreements"
                 description="View and manage rental agreements as the contract integration is implemented."
               />
               <InfoCard
-                icon="◇"
+                icon="◉"
                 title="Security Deposits"
                 description="Deposit tracking and smart contract interactions will be integrated here."
               />
@@ -311,6 +382,7 @@ function App() {
           </section>
         )}
 
+        {/* Tenant portal */}
         {activeTab === 'tenant' && (
           <section className="portal-section">
             <button
@@ -330,6 +402,7 @@ function App() {
           </section>
         )}
 
+        {/* Reputation showcase */}
         {activeTab === 'reputation' && (
           <section className="portal-section">
             <button
@@ -339,11 +412,10 @@ function App() {
               ← Back to overview
             </button>
 
-            <span className="small-label">TRUST & TRANSPARENCY</span>
+            <span className="small-label">TRUST &amp; TRANSPARENCY</span>
             <h2>Reputation Showcase</h2>
             <p className="portal-intro">
-              A foundation for portable, transparent tenant reputation
-              powered by blockchain technology.
+              A foundation for portable, transparent tenant reputation powered by blockchain technology.
             </p>
 
             <ReputationShowcase />
@@ -353,7 +425,7 @@ function App() {
         {/* Feature strip */}
         <section className="feature-strip">
           <div>
-            <span className="feature-icon">◇</span>
+            <span className="feature-icon">◉</span>
             <div>
               <strong>Secure by design</strong>
               <p>Designed around smart contracts.</p>
@@ -361,7 +433,7 @@ function App() {
           </div>
 
           <div>
-            <span className="feature-icon">↗</span>
+            <span className="feature-icon">✦</span>
             <div>
               <strong>Transparent records</strong>
               <p>Make rental information easier to track.</p>
@@ -379,7 +451,11 @@ function App() {
       </main>
 
       <footer className="footer">
-        <a href="#home" className="brand footer-brand">
+        <a
+          href="#home"
+          className="brand footer-brand"
+          onClick={() => setActiveTab('overview')}
+        >
           <span className="brand-icon">B</span>
           <span>BondFlow</span>
         </a>

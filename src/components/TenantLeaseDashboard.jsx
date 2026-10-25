@@ -114,9 +114,14 @@ export default function TenantLeaseDashboard() {
 
   const loadLeases = useCallback(async () => {
     if (!isConnected || !address) {
-      setLeases([]);
-      return;
-    }
+  setLeases([]);
+  setError("");
+  setLoading(false);
+  setHasPrimeBadge(false);
+  setBadgeError("");
+  setBadgeLoading(false);
+  return;
+}
 
     if (chainId !== BONDFLOW_CHAIN_ID) {
       setLeases([]);
@@ -131,6 +136,7 @@ export default function TenantLeaseDashboard() {
 
     setLoading(true);
     setError("");
+    setLeases([]);
 
     try {
       const nextId = await publicClient.readContract({
@@ -199,6 +205,7 @@ export default function TenantLeaseDashboard() {
     if (!isConnected || !address) {
       setHasPrimeBadge(false);
       setBadgeError("");
+      
       return;
     }
 
@@ -217,6 +224,7 @@ export default function TenantLeaseDashboard() {
 
     setBadgeLoading(true);
     setBadgeError("");
+    setHasPrimeBadge(false);
 
     try {
       const result = await publicClient.readContract({
