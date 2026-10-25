@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useAccount, useChainId, usePublicClient, useWriteContract } from "wagmi";
+import { formatEther, parseEther } from "viem";
 import bondFlowAbi from "../abi-BondFlow-temp.json";
 import { BONDFLOW_ADDRESS, BONDFLOW_CHAIN_ID } from "../contracts/bondFlowConfig";
 
@@ -67,6 +68,17 @@ export default function LandlordLeaseCreation({ onLeaseCreated }) {
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState("");
 
+  // Landlord inspection and refund workflow.
+  const [inspectionLeases, setInspectionLeases] = useState([]);
+  const [inspectionLoading, setInspectionLoading] = useState(false);
+  const [inspectionBusyLeaseId, setInspectionBusyLeaseId] = useState(null);
+  const [inspectionError, setInspectionError] = useState("");
+  const [inspectionNotice, setInspectionNotice] = useState("");
+  const [claimAmounts, setClaimAmounts] = useState({});
+  const [damageFiles, setDamageFiles] = useState({});
+  const [damageHashes, setDamageHashes] = useState({});
+  const [hashingDamageLeaseId, setHashingDamageLeaseId] = useState(null);
+
   // Fetch a live market price for the UI. This is NOT the Chainlink oracle.
   useEffect(() => {
     let active = true;
@@ -106,6 +118,198 @@ export default function LandlordLeaseCreation({ onLeaseCreated }) {
       window.clearInterval(intervalId);
     };
   }, []);
+
+  // Load this landlord's leases that are waiting for move-out inspection.
+  const loadInspectionLeases = async () => {
+    if (!isConnected || !address || chainId !== BONDFLOW_CHAIN_ID || !publicClient) {
+      setInspectionLeases([]);
+      return;
+    }
+
+    setInspectionLoading(true);
+    setInspectionError("");
+
+    try {
+      const nextId = await publicClient.readContract({
+        address: BONDFLOW_ADDRESS,
+        abi: bondFlowAbi,
+        functionName: "nextLeaseId",
+      });
+
+      const results = [];
+      for (let id = 0; id < Number(nextId); id += 1) {
+        try {
+          const lease = await publicClient.readContract({
+            address: BONDFLOW_ADDRESS,
+            abi: bondFlowAbi,
+            functionName: "getLease",
+            args: [BigInt(id)],
+          });
+
+          if (
+            lease.landlord.toLowerCase() === address.toLowerCase() &&
+            Number(lease.status) === 2
+          ) {
+            results.push({
+              id,
+              landlord: lease.landlord,
+              tenant: lease.tenant,
+              status: Number(lease.status),
+              depositUSD: lease.depositUSD,
+              depositWeiLocked: lease.depositWeiLocked,
+              moveOutInitiatedAt: Number(lease.moveOutInitiatedAt),
+              disputeDeadline: Number(lease.disputeDeadline),
+              claimedDeductionWei: lease.claimedDeductionWei,
+              damageClaimHash: lease.damageClaimHash,
+            });
+          }
+        } catch (readError) {
+          console.warn(`Could not inspect lease ${id}:`, readError);
+        }
+      }
+
+      setInspectionLeases(results);
+    } catch (readError) {
+      console.error("Could not load move-out inspections:", readError);
+      setInspectionError(
+        readError.shortMessage ||
+          readError.message ||
+          "Could not load pending move-out inspections."
+      );
+    } finally {
+      setInspectionLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadInspectionLeases();
+    // loadInspectionLeases is intentionally recreated when this component renders;
+    // these wallet/network dependencies determine when the list needs refreshing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [address, chainId, isConnected, publicClient]);
+
+  async function handleApproveFullRefund(leaseId) {
+    setInspectionError("");
+    setInspectionNotice("");
+
+    if (!isConnected || !address) {
+      setInspectionError("Connect the landlord wallet first.");
+      return;
+    }
+    if (chainId !== BONDFLOW_CHAIN_ID) {
+      setInspectionError("Switch your wallet to Anvil Local (Chain ID 31337).");
+      return;
+    }
+
+    setInspectionBusyLeaseId(leaseId);
+    try {
+      setInspectionNotice(`Submitting full refund for Lease #${leaseId}…`);
+      const hash = await writeContractAsync({
+        address: BONDFLOW_ADDRESS,
+        abi: bondFlowAbi,
+        functionName: "approveFullRefund",
+        args: [BigInt(leaseId)],
+        chainId: BONDFLOW_CHAIN_ID,
+      });
+
+      setInspectionNotice(`Transaction submitted (${hash.slice(0, 10)}…). Waiting for confirmation…`);
+      const receipt = await publicClient.waitForTransactionReceipt({ hash });
+      if (receipt.status !== "success") {
+        throw new Error("The full-refund transaction failed.");
+      }
+
+      setInspectionNotice(`Full refund approved for Lease #${leaseId}.`);
+      await loadInspectionLeases();
+    } catch (err) {
+      console.error("Full refund approval failed:", err);
+      setInspectionError(
+        err.shortMessage || err.message || "Could not approve the full refund."
+      );
+    } finally {
+      setInspectionBusyLeaseId(null);
+    }
+  }
+
+  async function handleDamageFileChange(leaseId, file) {
+    setInspectionError("");
+    setDamageFiles((previous) => ({ ...previous, [leaseId]: file || null }));
+    setDamageHashes((previous) => ({ ...previous, [leaseId]: "" }));
+
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setInspectionError("Choose an image file for the damage evidence.");
+      setDamageFiles((previous) => ({ ...previous, [leaseId]: null }));
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      setInspectionError("Choose an image smaller than 20 MB.");
+      setDamageFiles((previous) => ({ ...previous, [leaseId]: null }));
+      return;
+    }
+
+    setHashingDamageLeaseId(leaseId);
+    try {
+      const hash = await sha256File(file);
+      setDamageHashes((previous) => ({ ...previous, [leaseId]: hash }));
+    } catch (err) {
+      setInspectionError(err.message || "Could not hash the damage image.");
+    } finally {
+      setHashingDamageLeaseId(null);
+    }
+  }
+
+  async function handleSubmitDamageClaim(leaseId) {
+    setInspectionError("");
+    setInspectionNotice("");
+
+    if (!isConnected || !address) {
+      setInspectionError("Connect the landlord wallet first.");
+      return;
+    }
+    if (chainId !== BONDFLOW_CHAIN_ID) {
+      setInspectionError("Switch your wallet to Anvil Local (Chain ID 31337).");
+      return;
+    }
+
+    const amountText = claimAmounts[leaseId] || "";
+    const damageHash = damageHashes[leaseId] || "";
+    if (!amountText || !Number.isFinite(Number(amountText)) || Number(amountText) <= 0) {
+      setInspectionError("Enter a damage deduction greater than 0 ETH.");
+      return;
+    }
+    if (!/^[a-fA-F0-9]{64}$/.test(damageHash)) {
+      setInspectionError("Select a damage image and wait for its SHA-256 hash.");
+      return;
+    }
+
+    setInspectionBusyLeaseId(leaseId);
+    try {
+      const claimWei = parseEther(amountText);
+      const hash = await writeContractAsync({
+        address: BONDFLOW_ADDRESS,
+        abi: bondFlowAbi,
+        functionName: "claimDeduction",
+        args: [BigInt(leaseId), claimWei, `0x${damageHash}`],
+        chainId: BONDFLOW_CHAIN_ID,
+      });
+
+      setInspectionNotice(`Damage claim submitted (${hash.slice(0, 10)}…). Waiting for confirmation…`);
+      const receipt = await publicClient.waitForTransactionReceipt({ hash });
+      if (receipt.status !== "success") {
+        throw new Error("The damage-claim transaction failed.");
+      }
+
+      setInspectionNotice(`Damage claim submitted for Lease #${leaseId}. The lease is now in the contract's dispute workflow.`);
+      await loadInspectionLeases();
+    } catch (err) {
+      console.error("Damage claim failed:", err);
+      setInspectionError(
+        err.shortMessage || err.message || "Could not submit the damage claim."
+      );
+    } finally {
+      setInspectionBusyLeaseId(null);
+    }
+  }
 
   async function processVideo(file) {
     setError("");
@@ -508,6 +712,143 @@ export default function LandlordLeaseCreation({ onLeaseCreated }) {
         Lease creation submits a transaction to the BondFlow smart contract on your connected network. The walkthrough video stays in your browser; only its SHA-256 hash is recorded on-chain.
         </p>
       </form>
+
+      {/* Landlord move-out inspection and refund panel. */}
+      <div className="mt-10 border-t border-slate-200 pt-8">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-sm font-semibold uppercase tracking-wider text-indigo-600">
+              Move-Out Review
+            </p>
+            <h3 className="mt-2 text-xl font-bold text-slate-900">
+              Inspect &amp; Refund
+            </h3>
+            <p className="mt-2 text-sm text-slate-600">
+              Review leases whose tenants have initiated move-out. Approve a full refund or submit a damage claim with an image hash.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={loadInspectionLeases}
+            disabled={inspectionLoading || inspectionBusyLeaseId !== null}
+            className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          >
+            {inspectionLoading ? "Refreshing…" : "Refresh inspections"}
+          </button>
+        </div>
+
+        {chainId !== BONDFLOW_CHAIN_ID && (
+          <p role="alert" className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
+            Switch your wallet to Anvil Local (Chain ID 31337) to manage move-outs.
+          </p>
+        )}
+        {inspectionError && (
+          <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">
+            {inspectionError}
+          </p>
+        )}
+        {inspectionNotice && (
+          <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-700">
+            {inspectionNotice}
+          </p>
+        )}
+
+        {inspectionLoading && (
+          <p className="mt-4 text-sm text-slate-600">Loading pending move-out leases from the blockchain…</p>
+        )}
+        {!inspectionLoading && !inspectionError && inspectionLeases.length === 0 && (
+          <p className="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
+            No leases are currently waiting for move-out inspection for this landlord wallet.
+          </p>
+        )}
+
+        <div className="mt-5 space-y-5">
+          {inspectionLeases.map((lease) => (
+            <article key={lease.id} className="rounded-2xl border border-slate-200 p-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h4 className="text-lg font-bold text-slate-900">Lease #{lease.id}</h4>
+                  <p className="mt-1 break-all text-sm text-slate-600">Tenant: {lease.tenant}</p>
+                  <p className="mt-2 text-sm text-slate-700">
+                    <strong>Locked deposit:</strong> {formatETH(Number(formatEther(lease.depositWeiLocked)))}
+                  </p>
+                  <p className="mt-1 text-sm text-slate-700">
+                    <strong>Dispute deadline:</strong>{" "}
+                    {lease.disputeDeadline > 0
+                      ? new Date(lease.disputeDeadline * 1000).toLocaleString()
+                      : "Not available"}
+                  </p>
+                </div>
+                <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">
+                  Move-out pending
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => handleApproveFullRefund(lease.id)}
+                disabled={inspectionBusyLeaseId !== null || inspectionLoading || chainId !== BONDFLOW_CHAIN_ID}
+                className="mt-5 w-full rounded-xl bg-emerald-600 px-4 py-3 font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+              >
+                {inspectionBusyLeaseId === lease.id ? "Processing…" : "Approve Full Refund"}
+              </button>
+
+              <div className="mt-5 rounded-xl bg-slate-50 p-4">
+                <h5 className="font-semibold text-slate-900">Submit a Damage Claim</h5>
+                <p className="mt-1 text-sm text-slate-600">
+                  Enter the deduction in ETH and select an image. Its SHA-256 hash is submitted on-chain; the image itself is not uploaded by this component.
+                </p>
+
+                <label className="mt-4 block text-sm font-medium text-slate-700" htmlFor={`claim-amount-${lease.id}`}>
+                  Deduction amount (ETH)
+                </label>
+                <input
+                  id={`claim-amount-${lease.id}`}
+                  type="number"
+                  min="0.000000000000000001"
+                  step="any"
+                  value={claimAmounts[lease.id] || ""}
+                  onChange={(event) => setClaimAmounts((previous) => ({ ...previous, [lease.id]: event.target.value }))}
+                  placeholder="0.01"
+                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 outline-none focus:border-indigo-500 sm:max-w-sm"
+                />
+
+                <label className="mt-4 block text-sm font-medium text-slate-700" htmlFor={`damage-image-${lease.id}`}>
+                  Damage evidence image
+                </label>
+                <input
+                  id={`damage-image-${lease.id}`}
+                  type="file"
+                  accept="image/*"
+                  onChange={(event) => handleDamageFileChange(lease.id, event.target.files?.[0] || null)}
+                  className="mt-1 block w-full text-sm text-slate-700"
+                />
+                {damageFiles[lease.id] && (
+                  <p className="mt-2 break-all text-xs text-slate-600">Selected: {damageFiles[lease.id].name}</p>
+                )}
+                {hashingDamageLeaseId === lease.id && (
+                  <p className="mt-2 text-sm text-indigo-700" role="status">Calculating image SHA-256 hash…</p>
+                )}
+                {damageHashes[lease.id] && hashingDamageLeaseId !== lease.id && (
+                  <div className="mt-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3">
+                    <p className="text-xs font-semibold text-emerald-800">Damage image hash ready</p>
+                    <code className="mt-1 block break-all text-xs text-slate-700">{damageHashes[lease.id]}</code>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => handleSubmitDamageClaim(lease.id)}
+                  disabled={inspectionBusyLeaseId !== null || inspectionLoading || hashingDamageLeaseId === lease.id || chainId !== BONDFLOW_CHAIN_ID}
+                  className="mt-4 w-full rounded-xl bg-amber-600 px-4 py-3 font-semibold text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+                >
+                  {inspectionBusyLeaseId === lease.id ? "Submitting Claim…" : "Submit Damage Claim"}
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      </div>
     </section>
   );
 }

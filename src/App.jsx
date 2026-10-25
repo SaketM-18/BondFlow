@@ -4,6 +4,7 @@ import { useAccount, useBalance } from 'wagmi';
 import './App.css';
 import LandlordLeaseCreation from "./components/LandlordLeaseCreation";
 import TenantLeaseDashboard from "./components/TenantLeaseDashboard";
+import ReputationShowcase from './components/ReputationShowcase';
 
 function App() {
   const [activeTab, setActiveTab] = useState('overview');
@@ -345,16 +346,7 @@ function App() {
               powered by blockchain technology.
             </p>
 
-            <div className="reputation-panel">
-              <div className="reputation-icon">★</div>
-              <h3>Reputation built on trust</h3>
-              <p>
-                Tenant reputation data and NFT-backed credentials can be
-                connected here after the reputation smart contract is
-                integrated.
-              </p>
-              <span className="coming-soon">SMART CONTRACT INTEGRATION PENDING</span>
-            </div>
+            <ReputationShowcase />
           </section>
         )}
 
