@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ConnectButton } from '@rainbow-me/rainbowkit';
 import { useAccount, useBalance } from 'wagmi';
 import './App.css';
+import LandlordLeaseCreation from "./components/LandlordLeaseCreation";
 
 function App() {
   const [activeTab, setActiveTab] = useState('overview');
@@ -303,6 +304,7 @@ function App() {
                 title="Security Deposits"
                 description="Deposit tracking and smart contract interactions will be integrated here."
               />
+              <LandlordLeaseCreation />
             </div>
           </section>
         )}
