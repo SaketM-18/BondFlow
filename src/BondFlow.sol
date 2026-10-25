@@ -592,6 +592,37 @@ contract BondFlow is ReentrancyGuard, AutomationCompatibleInterface {
         nonReentrant
         inStatus(leaseId, LeaseStatus.MoveOutPending)
     {
+        _executeDisputeTimeoutRefund(leaseId);
+    }
+
+    /**
+     * @notice Emergency fallback to manually invoke upkeep on an expired lease if keeper nodes stall.
+     * @dev Useful on testnets if Chainlink Automation network encounters delays.
+     * @param leaseId The lease to auto-refund
+     */
+    function manualEmergencyUpkeep(uint256 leaseId)
+        external
+        nonReentrant
+        inStatus(leaseId, LeaseStatus.MoveOutPending)
+    {
+        _executeDisputeTimeoutRefund(leaseId);
+    }
+
+    /**
+     * @notice Batch emergency fallback to process multiple expired lease auto-refunds in a single call.
+     * @dev Useful for testnet operators to clear backlogs if keeper network was temporarily paused.
+     * @param leaseIds Array of lease IDs to process
+     */
+    function batchEmergencyTimeoutRefund(uint256[] calldata leaseIds) external nonReentrant {
+        for (uint256 i = 0; i < leaseIds.length; i++) {
+            uint256 id = leaseIds[i];
+            if (_leases[id].status == LeaseStatus.MoveOutPending) {
+                _executeDisputeTimeoutRefund(id);
+            }
+        }
+    }
+
+    function _executeDisputeTimeoutRefund(uint256 leaseId) internal {
         Lease storage lease = _leases[leaseId];
 
         if (block.timestamp < lease.disputeDeadline) {
@@ -656,7 +687,8 @@ contract BondFlow is ReentrancyGuard, AutomationCompatibleInterface {
      */
     function performUpkeep(bytes calldata performData) external override {
         uint256 leaseId = abi.decode(performData, (uint256));
-        executeDisputeTimeoutRefund(leaseId);
+        _validateStatus(leaseId, LeaseStatus.MoveOutPending);
+        _executeDisputeTimeoutRefund(leaseId);
     }
 
     // -------------------------------------------------------------------------

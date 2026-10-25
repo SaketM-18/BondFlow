@@ -126,6 +126,21 @@
     },
     {
         "type":  "function",
+        "name":  "batchEmergencyTimeoutRefund",
+        "inputs":  [
+                       {
+                           "name":  "leaseIds",
+                           "type":  "uint256[]",
+                           "internalType":  "uint256[]"
+                       }
+                   ],
+        "outputs":  [
+
+                    ],
+        "stateMutability":  "nonpayable"
+    },
+    {
+        "type":  "function",
         "name":  "checkUpkeep",
         "inputs":  [
                        {
@@ -542,6 +557,21 @@
                         }
                     ],
         "stateMutability":  "view"
+    },
+    {
+        "type":  "function",
+        "name":  "manualEmergencyUpkeep",
+        "inputs":  [
+                       {
+                           "name":  "leaseId",
+                           "type":  "uint256",
+                           "internalType":  "uint256"
+                       }
+                   ],
+        "outputs":  [
+
+                    ],
+        "stateMutability":  "nonpayable"
     },
     {
         "type":  "function",

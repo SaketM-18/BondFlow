@@ -509,5 +509,65 @@ contract BondFlowTest is Test {
         assertEq(finalLease.depositWeiLocked, 0);
         assertEq(finalLease.onTimeRentPaymentsCount, 1);
     }
+
+    // -------------------------------------------------------------------------
+    // Day 4 Tests: Emergency Fallbacks & Batch Keeper Processing
+    // -------------------------------------------------------------------------
+
+    function test_manualEmergencyUpkeep_executesTimeout() public {
+        vm.prank(landlord);
+        uint256 leaseId = bondFlow.createLease(tenant, RENT_USD, DEPOSIT_USD, WALKTHROUGH_HASH);
+
+        vm.prank(tenant);
+        bondFlow.signAndDeposit{value: 0.5 ether}(leaseId);
+
+        vm.prank(tenant);
+        bondFlow.initiateMoveOut(leaseId);
+
+        // Advance time past dispute deadline
+        vm.warp(block.timestamp + 121 seconds);
+
+        uint256 tenantBalBefore = tenant.balance;
+
+        // Manual emergency fallback invoked directly (simulating keeper stall)
+        bondFlow.manualEmergencyUpkeep(leaseId);
+
+        assertEq(tenant.balance, tenantBalBefore + 0.525 ether);
+        BondFlow.Lease memory settledLease = bondFlow.getLease(leaseId);
+        assertEq(uint8(settledLease.status), uint8(BondFlow.LeaseStatus.Settled));
+    }
+
+    function test_batchEmergencyTimeoutRefund_processesMultiple() public {
+        address tenant2 = makeAddr("tenant2");
+        vm.deal(tenant2, 10 ether);
+
+        // Create Lease 1
+        vm.prank(landlord);
+        uint256 lease1 = bondFlow.createLease(tenant, RENT_USD, DEPOSIT_USD, WALKTHROUGH_HASH);
+        vm.prank(tenant);
+        bondFlow.signAndDeposit{value: 0.5 ether}(lease1);
+        vm.prank(tenant);
+        bondFlow.initiateMoveOut(lease1);
+
+        // Create Lease 2
+        vm.prank(landlord);
+        uint256 lease2 = bondFlow.createLease(tenant2, RENT_USD, DEPOSIT_USD, WALKTHROUGH_HASH);
+        vm.prank(tenant2);
+        bondFlow.signAndDeposit{value: 0.5 ether}(lease2);
+        vm.prank(tenant2);
+        bondFlow.initiateMoveOut(lease2);
+
+        // Advance time past dispute deadlines
+        vm.warp(block.timestamp + 125 seconds);
+
+        uint256[] memory batch = new uint256[](2);
+        batch[0] = lease1;
+        batch[1] = lease2;
+
+        bondFlow.batchEmergencyTimeoutRefund(batch);
+
+        assertEq(uint8(bondFlow.getLease(lease1).status), uint8(BondFlow.LeaseStatus.Settled));
+        assertEq(uint8(bondFlow.getLease(lease2).status), uint8(BondFlow.LeaseStatus.Settled));
+    }
 }
 
