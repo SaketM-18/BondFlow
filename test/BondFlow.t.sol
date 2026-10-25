@@ -6,6 +6,7 @@ import {BondFlow} from "../src/BondFlow.sol";
 import {MockV3Aggregator} from "./mocks/MockV3Aggregator.sol";
 import {MockTenantReputationNFT} from "./mocks/MockTenantReputationNFT.sol";
 import {MockBondYieldVault} from "./mocks/MockBondYieldVault.sol";
+import {ReentrancyAttacker} from "./mocks/ReentrancyAttacker.sol";
 
 contract BondFlowTest is Test {
     BondFlow public bondFlow;
@@ -390,4 +391,132 @@ contract BondFlowTest is Test {
         assertApproxEqAbs(convertedUSD, deposit, 1000);
         assertEq(leaseId, 1);
     }
+
+    // -------------------------------------------------------------------------
+    // Day 3 Tests: Deduction Acceptance, Dynamic Periods & Reentrancy Defense
+    // -------------------------------------------------------------------------
+
+    function test_acceptDeduction_settlesLeaseWithoutArbitration() public {
+        vm.prank(landlord);
+        uint256 leaseId = bondFlow.createLease(tenant, RENT_USD, DEPOSIT_USD, WALKTHROUGH_HASH);
+
+        vm.prank(tenant);
+        bondFlow.signAndDeposit{value: 0.5 ether}(leaseId);
+
+        vm.prank(tenant);
+        bondFlow.initiateMoveOut(leaseId);
+
+        // Landlord claims 0.15 ETH deduction for appliance damage
+        uint256 claimWei = 0.15 ether;
+        vm.prank(landlord);
+        bondFlow.claimDeduction(leaseId, claimWei, DAMAGE_HASH);
+
+        uint256 landlordBalBefore = landlord.balance;
+        uint256 tenantBalBefore = tenant.balance;
+
+        // Tenant mutually accepts the deduction
+        vm.prank(tenant);
+        bondFlow.acceptDeduction(leaseId);
+
+        // Landlord receives 0.15 ETH deduction
+        assertEq(landlord.balance, landlordBalBefore + 0.15 ether);
+
+        // Tenant receives 0.35 ETH remainder + 5% yield on full deposit (0.025 ETH) = 0.375 ETH
+        assertEq(tenant.balance, tenantBalBefore + 0.375 ether);
+
+        BondFlow.Lease memory settledLease = bondFlow.getLease(leaseId);
+        assertEq(uint8(settledLease.status), uint8(BondFlow.LeaseStatus.Settled));
+        assertEq(settledLease.depositWeiLocked, 0);
+    }
+
+    function test_setDisputePeriod_and_dynamicTimeout() public {
+        // Owner configures custom dispute timeout of 300 seconds (5 minutes)
+        bondFlow.setDisputePeriod(300 seconds);
+        assertEq(bondFlow.getDisputePeriod(), 300 seconds);
+
+        vm.prank(landlord);
+        uint256 leaseId = bondFlow.createLease(tenant, RENT_USD, DEPOSIT_USD, WALKTHROUGH_HASH);
+
+        vm.prank(tenant);
+        bondFlow.signAndDeposit{value: 0.5 ether}(leaseId);
+
+        uint256 moveOutTime = block.timestamp;
+        vm.prank(tenant);
+        bondFlow.initiateMoveOut(leaseId);
+
+        BondFlow.Lease memory lease = bondFlow.getLease(leaseId);
+        assertEq(lease.disputeDeadline, moveOutTime + 300 seconds);
+    }
+
+    function test_reentrancyAttack_isBlocked() public {
+        ReentrancyAttacker attacker = new ReentrancyAttacker(payable(address(bondFlow)));
+        vm.deal(address(attacker), 10 ether);
+
+        vm.prank(landlord);
+        uint256 leaseId = bondFlow.createLease(address(attacker), RENT_USD, DEPOSIT_USD, WALKTHROUGH_HASH);
+
+        // Attacker deposits escrow
+        vm.prank(address(attacker));
+        bondFlow.signAndDeposit{value: 0.5 ether}(leaseId);
+
+        vm.prank(address(attacker));
+        bondFlow.initiateMoveOut(leaseId);
+
+        // Warp past dispute deadline
+        vm.warp(block.timestamp + 121 seconds);
+
+        // Attacker triggers attack trying to double-withdraw via fallback reentrancy
+        vm.expectRevert();
+        attacker.attack(leaseId);
+
+        // BondFlow funds remain secure
+        BondFlow.Lease memory lease = bondFlow.getLease(leaseId);
+        assertEq(uint8(lease.status), uint8(BondFlow.LeaseStatus.MoveOutPending));
+    }
+
+    function test_endToEnd_happyPath_Sync3() public {
+        // Sync 3 Checkpoint:
+        // Landlord creates lease -> Tenant signs & deposits -> Tenant pays rent
+        // -> Move-out initiated -> Full refund released -> Soulbound NFT minted
+
+        // 1. Landlord creates lease with walkthrough condition hash
+        vm.prank(landlord);
+        uint256 leaseId = bondFlow.createLease(tenant, RENT_USD, DEPOSIT_USD, WALKTHROUGH_HASH);
+        assertEq(leaseId, 1);
+
+        // 2. Tenant signs and deposits required ETH calculated from live Chainlink price ($3,000)
+        uint256 requiredDeposit = bondFlow.getEthAmountFromUSD(DEPOSIT_USD);
+        assertEq(requiredDeposit, 0.5 ether);
+
+        vm.prank(tenant);
+        bondFlow.signAndDeposit{value: requiredDeposit}(leaseId);
+
+        // 3. Tenant pays monthly rent on time
+        uint256 requiredRent = bondFlow.getEthAmountFromUSD(RENT_USD);
+        vm.prank(tenant);
+        bondFlow.payMonthlyRent{value: requiredRent}(leaseId);
+
+        // 4. Tenant initiates move-out at tenancy conclusion
+        vm.prank(tenant);
+        bondFlow.initiateMoveOut(leaseId);
+
+        // 5. Landlord conducts exit walk-through, confirms zero damage, approves full refund
+        uint256 tenantBalBefore = tenant.balance;
+        vm.prank(landlord);
+        bondFlow.approveFullRefund(leaseId);
+
+        // 6. Assertions:
+        // - Deposit principal + simulated yield credited to tenant
+        assertEq(tenant.balance, tenantBalBefore + 0.525 ether);
+
+        // - Soulbound reputation credential minted
+        assertTrue(mockNFT.hasPrimeBadge(tenant));
+
+        // - Final contract state is Settled with zero remaining locked balance
+        BondFlow.Lease memory finalLease = bondFlow.getLease(leaseId);
+        assertEq(uint8(finalLease.status), uint8(BondFlow.LeaseStatus.Settled));
+        assertEq(finalLease.depositWeiLocked, 0);
+        assertEq(finalLease.onTimeRentPaymentsCount, 1);
+    }
 }
+

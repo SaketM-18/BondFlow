@@ -96,6 +96,9 @@ contract BondFlow is ReentrancyGuard, AutomationCompatibleInterface {
     /// @notice If true, uses DEMO_DISPUTE_PERIOD (120s) instead of 7 days
     bool public isDemoMode;
 
+    /// @notice Custom dispute duration configurable by administrator (in seconds)
+    uint256 public customDisputePeriod;
+
     /// @notice Counter for auto-incrementing unique lease IDs
     uint256 public nextLeaseId = 1;
 
@@ -183,6 +186,13 @@ contract BondFlow is ReentrancyGuard, AutomationCompatibleInterface {
         bytes32 damageProofHash
     );
 
+    event DeductionAccepted(
+        uint256 indexed leaseId,
+        address indexed tenant,
+        uint256 landlordPayoutWei,
+        uint256 tenantRefundWei
+    );
+
     event DisputeResolved(
         uint256 indexed leaseId,
         uint256 landlordPayoutWei,
@@ -197,6 +207,7 @@ contract BondFlow is ReentrancyGuard, AutomationCompatibleInterface {
     );
 
     event DemoModeToggled(bool enabled);
+    event DisputePeriodUpdated(uint256 newPeriodSeconds);
     event ReputationNFTUpdated(address indexed nftAddress);
     event YieldVaultUpdated(address indexed vaultAddress);
 
@@ -257,6 +268,23 @@ contract BondFlow is ReentrancyGuard, AutomationCompatibleInterface {
     function toggleDemoMode(bool _enabled) external onlyOwner {
         isDemoMode = _enabled;
         emit DemoModeToggled(_enabled);
+    }
+
+    /**
+     * @notice Dynamically configures the dispute window duration for anti-ghosting timeouts.
+     * @param _periodSeconds Duration in seconds (e.g. 120 for grading demo, 604800 for 7 days)
+     */
+    function setDisputePeriod(uint256 _periodSeconds) external onlyOwner {
+        customDisputePeriod = _periodSeconds;
+        emit DisputePeriodUpdated(_periodSeconds);
+    }
+
+    /**
+     * @notice Returns the currently active dispute timeout period in seconds.
+     */
+    function getDisputePeriod() public view returns (uint256) {
+        if (customDisputePeriod > 0) return customDisputePeriod;
+        return isDemoMode ? DEMO_DISPUTE_PERIOD : DEFAULT_DISPUTE_PERIOD;
     }
 
     // -------------------------------------------------------------------------
@@ -406,7 +434,7 @@ contract BondFlow is ReentrancyGuard, AutomationCompatibleInterface {
     ) external inStatus(leaseId, LeaseStatus.Active) onlyTenant(leaseId) {
         Lease storage lease = _leases[leaseId];
 
-        uint256 timeoutDuration = isDemoMode ? DEMO_DISPUTE_PERIOD : DEFAULT_DISPUTE_PERIOD;
+        uint256 timeoutDuration = getDisputePeriod();
         uint32 deadline = uint32(block.timestamp + timeoutDuration);
 
         lease.status = LeaseStatus.MoveOutPending;
@@ -487,6 +515,44 @@ contract BondFlow is ReentrancyGuard, AutomationCompatibleInterface {
         _removePendingMoveOut(leaseId);
 
         emit DeductionClaimed(leaseId, msg.sender, claimWei, damageProofHash);
+    }
+
+    /**
+     * @notice Tenant accepts the landlord's claimed deduction, settling the lease without arbitration.
+     * @dev Pays landlord claimed damage amount and refunds remaining deposit balance (+ yield) to tenant.
+     * @param leaseId The lease in Disputed status
+     */
+    function acceptDeduction(
+        uint256 leaseId
+    ) external nonReentrant inStatus(leaseId, LeaseStatus.Disputed) onlyTenant(leaseId) {
+        Lease storage lease = _leases[leaseId];
+
+        uint256 deduction = lease.claimedDeductionWei;
+        uint256 remainingDeposit = lease.depositWeiLocked - deduction;
+
+        // Checks-Effects
+        lease.status = LeaseStatus.Settled;
+        lease.depositWeiLocked = 0;
+
+        uint256 yieldEarned = 0;
+        if (address(yieldVault) != address(0)) {
+            (, yieldEarned) = yieldVault.withdrawEscrow(leaseId, payable(address(this)));
+        }
+
+        // Payout landlord claimed deduction
+        if (deduction > 0) {
+            (bool lSuccess, ) = payable(lease.landlord).call{value: deduction}("");
+            if (!lSuccess) revert ETHTransferFailed(lease.landlord, deduction);
+        }
+
+        // Payout tenant remainder + yield
+        uint256 tenantTotal = remainingDeposit + yieldEarned;
+        if (tenantTotal > 0) {
+            (bool tSuccess, ) = payable(lease.tenant).call{value: tenantTotal}("");
+            if (!tSuccess) revert ETHTransferFailed(lease.tenant, tenantTotal);
+        }
+
+        emit DeductionAccepted(leaseId, msg.sender, deduction, tenantTotal);
     }
 
     /**
