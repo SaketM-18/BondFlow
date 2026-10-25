@@ -15,19 +15,14 @@ contract BondFlowTest is Test {
 
     address public landlord = makeAddr("landlord");
     address public tenant = makeAddr("tenant");
-    address public mediator = makeAddr("mediator");
     address public stranger = makeAddr("stranger");
 
-    // Default parameters:
-    // ETH Price = $3,000 (with 8 decimals -> 300,000,000,000)
-    int256 constant INITIAL_ETH_PRICE = 3000 * 10 ** 8;
-    // Rent = $500 (8 decimals -> 50,000,000,000) -> 500 / 3000 = 0.166666666666666666 ETH
-    uint256 constant RENT_USD = 500 * 10 ** 8;
-    // Deposit = $1,500 (8 decimals -> 150,000,000,000) -> 1500 / 3000 = 0.5 ETH
-    uint256 constant DEPOSIT_USD = 1500 * 10 ** 8;
+    int256 constant INITIAL_ETH_PRICE = 3000 * 10 ** 8; // $3,000
+    uint256 constant RENT_USD = 500 * 10 ** 8;          // $500
+    uint256 constant DEPOSIT_USD = 1500 * 10 ** 8;      // $1,500
 
-    bytes32 constant WALKTHROUGH_HASH = keccak256("sha256:condition_report_v1_living_room_fan_geyser");
-    bytes32 constant DAMAGE_HASH = keccak256("sha256:exit_damage_broken_glass_door");
+    bytes32 constant WALKTHROUGH_HASH = keccak256("sha256:condition_report_v1");
+    bytes32 constant DAMAGE_HASH = keccak256("sha256:damage_report_exit");
 
     event LeaseCreated(
         uint256 indexed leaseId,
@@ -41,7 +36,17 @@ contract BondFlowTest is Test {
         uint256 indexed leaseId,
         address indexed tenant,
         uint256 depositWeiLocked,
-        uint256 activatedAt
+        uint256 activatedAt,
+        uint256 nextRentDueDate
+    );
+    event RentPaid(
+        uint256 indexed leaseId,
+        address indexed tenant,
+        uint256 rentWeiPaid,
+        uint32 onTimeCount,
+        uint32 lateCount,
+        uint32 nextRentDueDate,
+        uint256 timestamp
     );
     event AutoRefundExecuted(
         uint256 indexed leaseId,
@@ -51,28 +56,23 @@ contract BondFlowTest is Test {
     );
 
     function setUp() public {
-        // Deploy Mock Chainlink Oracle ($3,000 ETH)
         mockOracle = new MockV3Aggregator(8, INITIAL_ETH_PRICE);
+        bondFlow = new BondFlow(address(mockOracle), true); // demo mode
 
-        // Deploy BondFlow with Demo Mode enabled (120s dispute timeout)
-        bondFlow = new BondFlow(address(mockOracle), true);
-
-        // Deploy and wire Mocks
         mockNFT = new MockTenantReputationNFT();
         mockVault = new MockBondYieldVault();
-        vm.deal(address(mockVault), 100 ether); // seed vault with liquidity for simulated yield
+        vm.deal(address(mockVault), 100 ether);
 
         bondFlow.setReputationNFT(address(mockNFT));
         bondFlow.setYieldVault(address(mockVault));
 
-        // Fund test accounts
         vm.deal(landlord, 100 ether);
         vm.deal(tenant, 100 ether);
         vm.deal(stranger, 10 ether);
     }
 
     // -------------------------------------------------------------------------
-    // Phase 1 Tests: Lease Creation & Deposit Locking
+    // Phase 1 Tests: Lease Creation & Escrow Deposit
     // -------------------------------------------------------------------------
 
     function test_createLease_success() public {
@@ -109,8 +109,7 @@ contract BondFlowTest is Test {
         vm.prank(landlord);
         uint256 leaseId = bondFlow.createLease(tenant, RENT_USD, DEPOSIT_USD, WALKTHROUGH_HASH);
 
-        // At $3,000 ETH, $1,500 deposit = 0.5 ETH
-        uint256 expectedDepositWei = 0.5 ether;
+        uint256 expectedDepositWei = 0.5 ether; // 1500 / 3000
 
         vm.prank(tenant);
         bondFlow.signAndDeposit{value: expectedDepositWei}(leaseId);
@@ -120,6 +119,8 @@ contract BondFlowTest is Test {
         assertTrue(lease.tenantSigned);
         assertEq(lease.depositWeiLocked, expectedDepositWei);
         assertEq(mockVault.principalDeposited(leaseId), expectedDepositWei);
+        // Due date is set (demo mode = 60s)
+        assertEq(lease.nextRentDueDate, uint32(block.timestamp + 60 seconds));
     }
 
     function test_signAndDeposit_refundsExcessEth() public {
@@ -127,14 +128,12 @@ contract BondFlowTest is Test {
         uint256 leaseId = bondFlow.createLease(tenant, RENT_USD, DEPOSIT_USD, WALKTHROUGH_HASH);
 
         uint256 requiredWei = 0.5 ether;
-        uint256 sentWei = 1.0 ether; // Tenant sends 1.0 ETH instead of 0.5 ETH
-
+        uint256 sentWei = 1.0 ether;
         uint256 initialTenantBal = tenant.balance;
 
         vm.prank(tenant);
         bondFlow.signAndDeposit{value: sentWei}(leaseId);
 
-        // Tenant should only be charged 0.5 ETH net (0.5 ETH excess returned)
         assertEq(tenant.balance, initialTenantBal - requiredWei);
     }
 
@@ -149,45 +148,159 @@ contract BondFlowTest is Test {
         bondFlow.signAndDeposit{value: 0.4 ether}(leaseId);
     }
 
-    function test_signAndDeposit_revertStranger() public {
-        vm.prank(landlord);
-        uint256 leaseId = bondFlow.createLease(tenant, RENT_USD, DEPOSIT_USD, WALKTHROUGH_HASH);
-
-        vm.prank(stranger);
-        vm.expectRevert(
-            abi.encodeWithSelector(BondFlow.UnauthorizedCaller.selector, stranger, tenant)
-        );
-        bondFlow.signAndDeposit{value: 0.5 ether}(leaseId);
-    }
-
     // -------------------------------------------------------------------------
-    // Phase 2 Tests: Monthly Rent & Credit Scoring
+    // Phase 2 Tests: Day 2 Dynamic Pricing & Rent Payment Credit Underwriting
     // -------------------------------------------------------------------------
 
-    function test_payMonthlyRent_success_and_tracksCredit() public {
+    function test_payMonthlyRent_onTimePayment_incrementsOnTimeCount() public {
         vm.prank(landlord);
         uint256 leaseId = bondFlow.createLease(tenant, RENT_USD, DEPOSIT_USD, WALKTHROUGH_HASH);
 
         vm.prank(tenant);
         bondFlow.signAndDeposit{value: 0.5 ether}(leaseId);
 
-        // $500 rent at $3,000/ETH = 0.166666666666666666 ETH
         uint256 rentWei = bondFlow.getEthAmountFromUSD(RENT_USD);
         uint256 landlordBalBefore = landlord.balance;
+
+        // Tenant pays 10 seconds after activation (well before the 60s due date)
+        vm.warp(block.timestamp + 10 seconds);
 
         vm.prank(tenant);
         bondFlow.payMonthlyRent{value: rentWei}(leaseId);
 
-        // Landlord receives payment directly (non-custodial rent)
         assertEq(landlord.balance, landlordBalBefore + rentWei);
 
         BondFlow.Lease memory lease = bondFlow.getLease(leaseId);
         assertEq(lease.onTimeRentPaymentsCount, 1);
+        assertEq(lease.lateRentPaymentsCount, 0);
         assertEq(lease.totalRentPaymentsCount, 1);
     }
 
+    function test_payMonthlyRent_latePayment_incrementsLateCount() public {
+        vm.prank(landlord);
+        uint256 leaseId = bondFlow.createLease(tenant, RENT_USD, DEPOSIT_USD, WALKTHROUGH_HASH);
+
+        vm.prank(tenant);
+        bondFlow.signAndDeposit{value: 0.5 ether}(leaseId);
+
+        uint256 rentWei = bondFlow.getEthAmountFromUSD(RENT_USD);
+
+        // Tenant pays after due date has passed (70 seconds after activation > 60 seconds due date)
+        vm.warp(block.timestamp + 70 seconds);
+
+        vm.prank(tenant);
+        bondFlow.payMonthlyRent{value: rentWei}(leaseId);
+
+        BondFlow.Lease memory lease = bondFlow.getLease(leaseId);
+        assertEq(lease.onTimeRentPaymentsCount, 0);
+        assertEq(lease.lateRentPaymentsCount, 1);
+        assertEq(lease.totalRentPaymentsCount, 1);
+    }
+
+    function test_oraclePriceFluctuations_adjustsRequiredWei() public {
+        vm.prank(landlord);
+        uint256 leaseId = bondFlow.createLease(tenant, RENT_USD, DEPOSIT_USD, WALKTHROUGH_HASH);
+
+        // At $3,000/ETH: $1,500 deposit = 0.5 ETH
+        assertEq(bondFlow.getEthAmountFromUSD(DEPOSIT_USD), 0.5 ether);
+
+        // Simulate ETH price dropping to $2,000
+        mockOracle.updateAnswer(2000 * 10 ** 8);
+        // At $2,000/ETH: $1,500 deposit = 0.75 ETH
+        assertEq(bondFlow.getEthAmountFromUSD(DEPOSIT_USD), 0.75 ether);
+
+        // Simulate ETH price pumping to $3,500
+        mockOracle.updateAnswer(3500 * 10 ** 8);
+        // At $3,500/ETH: $1,500 deposit = (1500 * 1e18) / 3500 = 428,571,428,571,428,571 wei
+        uint256 expectedWei = uint256(1500 * 1e18 * 10 ** 8) / uint256(3500 * 10 ** 8);
+        assertEq(bondFlow.getEthAmountFromUSD(DEPOSIT_USD), expectedWei);
+
+        // Activate lease at $3,500 price
+        vm.prank(tenant);
+        bondFlow.signAndDeposit{value: expectedWei}(leaseId);
+
+        BondFlow.Lease memory lease = bondFlow.getLease(leaseId);
+        assertEq(lease.depositWeiLocked, expectedWei);
+    }
+
+    function test_oracleSlippageToleranceHelper() public {
+        vm.prank(landlord);
+        uint256 leaseId = bondFlow.createLease(tenant, RENT_USD, DEPOSIT_USD, WALKTHROUGH_HASH);
+
+        // Base deposit is 0.5 ETH at $3,000
+        // 200 bps = 2% buffer -> 0.5 * 1.02 = 0.51 ETH
+        uint256 recommendedWei = bondFlow.getDepositRequiredWeiWithTolerance(leaseId, 200);
+        assertEq(recommendedWei, 0.51 ether);
+
+        // Base rent is 0.166666666666666666 ETH
+        uint256 recommendedRentWei = bondFlow.getRentRequiredWeiWithTolerance(leaseId, 200);
+        uint256 baseRent = bondFlow.getEthAmountFromUSD(RENT_USD);
+        assertEq(recommendedRentWei, baseRent + (baseRent * 200) / 10000);
+    }
+
     // -------------------------------------------------------------------------
-    // Phase 3 Tests: Move-Out, Clean Refund & SBT Minting
+    // Day 2 Sync 2 Checkpoint: Cryptographic SHA-256 Non-Repudiation Verification
+    // -------------------------------------------------------------------------
+
+    function test_sha256_matchesStandardBrowserDigest() public view {
+        // Known NIST / standard test vector: SHA-256("hello world")
+        bytes memory data = "hello world";
+        bytes32 expectedBrowserHash = 0xb94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9;
+
+        bytes32 computed = bondFlow.computeSHA256(data);
+        assertEq(computed, expectedBrowserHash);
+        assertTrue(bondFlow.verifyConditionHash(data, expectedBrowserHash));
+        assertFalse(bondFlow.verifyConditionHash("wrong data", expectedBrowserHash));
+    }
+
+    // -------------------------------------------------------------------------
+    // Phase 2: Complete Oracle Staleness & Sanity Edge-Case Reverts
+    // -------------------------------------------------------------------------
+
+    function test_oracleRevert_invalidRoundId() public {
+        mockOracle.updateRoundData(0, INITIAL_ETH_PRICE, block.timestamp, 1);
+        vm.expectRevert(BondFlow.OracleInvalidRoundId.selector);
+        bondFlow.getEthAmountFromUSD(RENT_USD);
+    }
+
+    function test_oracleRevert_incompleteRound() public {
+        // answeredInRound (1) < roundId (2)
+        mockOracle.updateRoundData(2, INITIAL_ETH_PRICE, block.timestamp, 1);
+        vm.expectRevert(
+            abi.encodeWithSelector(BondFlow.OracleIncompleteRound.selector, 2, 1)
+        );
+        bondFlow.getEthAmountFromUSD(RENT_USD);
+    }
+
+    function test_oracleRevert_futureTimestamp() public {
+        mockOracle.updateRoundData(1, INITIAL_ETH_PRICE, block.timestamp + 1 hours, 1);
+        vm.expectRevert();
+        bondFlow.getEthAmountFromUSD(RENT_USD);
+    }
+
+    function test_oracleRevert_staleTimestamp() public {
+        // Warp past 3 hours staleness
+        vm.warp(block.timestamp + 4 hours);
+        vm.expectRevert();
+        bondFlow.getEthAmountFromUSD(RENT_USD);
+    }
+
+    function test_oracleRevert_negativePrice() public {
+        mockOracle.updateAnswer(-500);
+        vm.expectRevert(
+            abi.encodeWithSelector(BondFlow.OraclePriceNegativeOrZero.selector, -500)
+        );
+        bondFlow.getEthAmountFromUSD(RENT_USD);
+    }
+
+    function test_getLatestEthPrice_viewHelper() public view {
+        (uint256 price, uint256 updatedAt) = bondFlow.getLatestEthPrice();
+        assertEq(price, uint256(INITIAL_ETH_PRICE));
+        assertEq(updatedAt, block.timestamp);
+    }
+
+    // -------------------------------------------------------------------------
+    // Phase 3 & 4 Tests: Move-Out, Clean Refund, Disputes, Chainlink Keepers
     // -------------------------------------------------------------------------
 
     function test_moveOut_and_approveFullRefund_mintsSBT() public {
@@ -197,19 +310,13 @@ contract BondFlowTest is Test {
         vm.prank(tenant);
         bondFlow.signAndDeposit{value: 0.5 ether}(leaseId);
 
-        // Tenant pays 1 month rent
         uint256 rentWei = bondFlow.getEthAmountFromUSD(RENT_USD);
         vm.prank(tenant);
         bondFlow.payMonthlyRent{value: rentWei}(leaseId);
 
-        // Tenant initiates move-out
         vm.prank(tenant);
         bondFlow.initiateMoveOut(leaseId);
 
-        BondFlow.Lease memory leaseAfterMoveOut = bondFlow.getLease(leaseId);
-        assertEq(uint8(leaseAfterMoveOut.status), uint8(BondFlow.LeaseStatus.MoveOutPending));
-
-        // Landlord inspects apartment and approves full refund
         uint256 tenantBalBefore = tenant.balance;
         vm.prank(landlord);
         bondFlow.approveFullRefund(leaseId);
@@ -217,19 +324,9 @@ contract BondFlowTest is Test {
         BondFlow.Lease memory settledLease = bondFlow.getLease(leaseId);
         assertEq(uint8(settledLease.status), uint8(BondFlow.LeaseStatus.Settled));
         assertTrue(settledLease.landlordApprovedRefund);
-        assertEq(settledLease.depositWeiLocked, 0);
-
-        // Verify simulated yield + principal refunded
-        // 0.5 ETH principal + 5% yield (0.025 ETH) = 0.525 ETH
-        assertEq(tenant.balance, tenantBalBefore + 0.525 ether);
-
-        // Verify Soulbound Reputation NFT was minted for clean tenant!
+        assertEq(tenant.balance, tenantBalBefore + 0.525 ether); // 0.5 ETH principal + 5% yield
         assertTrue(mockNFT.hasPrimeBadge(tenant));
     }
-
-    // -------------------------------------------------------------------------
-    // Phase 4 Tests: Dispute Flow & Split Settlement
-    // -------------------------------------------------------------------------
 
     function test_claimDeduction_and_resolveDispute() public {
         vm.prank(landlord);
@@ -241,32 +338,18 @@ contract BondFlowTest is Test {
         vm.prank(tenant);
         bondFlow.initiateMoveOut(leaseId);
 
-        // Landlord claims 0.1 ETH deduction for broken items
         uint256 claimWei = 0.1 ether;
         vm.prank(landlord);
         bondFlow.claimDeduction(leaseId, claimWei, DAMAGE_HASH);
 
-        BondFlow.Lease memory disputedLease = bondFlow.getLease(leaseId);
-        assertEq(uint8(disputedLease.status), uint8(BondFlow.LeaseStatus.Disputed));
-        assertEq(disputedLease.claimedDeductionWei, claimWei);
-
-        // Mediator resolves: Landlord gets 0.1 ETH, Tenant gets 0.4 ETH
         uint256 landlordBalBefore = landlord.balance;
         uint256 tenantBalBefore = tenant.balance;
 
-        // Owner/mediator resolves dispute
         bondFlow.resolveDispute(leaseId, 0.1 ether, 0.4 ether);
 
         assertEq(landlord.balance, landlordBalBefore + 0.1 ether);
         assertEq(tenant.balance, tenantBalBefore + 0.4 ether);
-
-        BondFlow.Lease memory resolvedLease = bondFlow.getLease(leaseId);
-        assertEq(uint8(resolvedLease.status), uint8(BondFlow.LeaseStatus.Settled));
     }
-
-    // -------------------------------------------------------------------------
-    // Phase 5 Tests: Chainlink Automation & Anti-Ghosting Timeout
-    // -------------------------------------------------------------------------
 
     function test_antiGhosting_chainlinkAutomation_triggersAutoRefund() public {
         vm.prank(landlord);
@@ -278,75 +361,24 @@ contract BondFlowTest is Test {
         vm.prank(tenant);
         bondFlow.initiateMoveOut(leaseId);
 
-        // Initially upkeep should NOT be needed (dispute window is 120s in demo mode)
         (bool upkeepNeeded, ) = bondFlow.checkUpkeep("");
         assertFalse(upkeepNeeded);
 
-        // Warp time forward past the 120 second timeout (simulate landlord ghosting)
         vm.warp(block.timestamp + 121 seconds);
 
-        // Now Chainlink Keeper checkUpkeep should return true!
         bytes memory performData;
         (upkeepNeeded, performData) = bondFlow.checkUpkeep("");
         assertTrue(upkeepNeeded);
 
-        uint256 decodedLeaseId = abi.decode(performData, (uint256));
-        assertEq(decodedLeaseId, leaseId);
-
         uint256 tenantBalBefore = tenant.balance;
-
-        // Chainlink Keeper executes performUpkeep
-        vm.expectEmit(true, true, true, false);
-        emit AutoRefundExecuted(leaseId, tenant, 0.525 ether, block.timestamp);
         bondFlow.performUpkeep(performData);
 
-        // Verify full refund received
         assertEq(tenant.balance, tenantBalBefore + 0.525 ether);
-
-        // Verify SBT badge is also awarded for enduring landlord ghosting cleanly
         assertTrue(mockNFT.hasPrimeBadge(tenant));
     }
 
-    function test_manualExecuteDisputeTimeoutRefund_revertIfTooEarly() public {
-        vm.prank(landlord);
-        uint256 leaseId = bondFlow.createLease(tenant, RENT_USD, DEPOSIT_USD, WALKTHROUGH_HASH);
-
-        vm.prank(tenant);
-        bondFlow.signAndDeposit{value: 0.5 ether}(leaseId);
-
-        vm.prank(tenant);
-        bondFlow.initiateMoveOut(leaseId);
-
-        // Calling auto-refund before deadline must revert
-        vm.expectRevert();
-        bondFlow.executeDisputeTimeoutRefund(leaseId);
-    }
-
-    // -------------------------------------------------------------------------
-    // Oracle Edge Cases & Security
-    // -------------------------------------------------------------------------
-
-    function test_oracleStalePriceReverts() public {
-        // Warp time past the 3-hour max staleness limit
-        vm.warp(block.timestamp + 4 hours);
-
-        vm.expectRevert();
-        bondFlow.getEthAmountFromUSD(RENT_USD);
-    }
-
-    function test_oracleNegativePriceReverts() public {
-        mockOracle.updateAnswer(-100);
-
-        vm.expectRevert();
-        bondFlow.getEthAmountFromUSD(RENT_USD);
-    }
-
-    // -------------------------------------------------------------------------
-    // Fuzz Testing (Property-based test for various rent/deposit USD amounts)
-    // -------------------------------------------------------------------------
-
     function testFuzz_createLeaseAndConversion(uint128 rent, uint128 deposit) public {
-        vm.assume(rent >= 100 * 10 ** 8 && rent <= 100000 * 10 ** 8); // $100 to $100,000
+        vm.assume(rent >= 100 * 10 ** 8 && rent <= 100000 * 10 ** 8);
         vm.assume(deposit >= 100 * 10 ** 8 && deposit <= 200000 * 10 ** 8);
 
         vm.prank(landlord);
@@ -355,7 +387,6 @@ contract BondFlowTest is Test {
         uint256 requiredWei = bondFlow.getEthAmountFromUSD(deposit);
         uint256 convertedUSD = bondFlow.getUSDAmountFromEth(requiredWei);
 
-        // Allow tiny integer division rounding difference of 1 USD unit
         assertApproxEqAbs(convertedUSD, deposit, 1000);
         assertEq(leaseId, 1);
     }

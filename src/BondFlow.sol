@@ -42,10 +42,13 @@ contract BondFlow is ReentrancyGuard, AutomationCompatibleInterface {
         uint32 totalRentPaymentsCount;
         uint32 createdAt;
 
-        // Slot 2 (12 / 32 bytes used)
+        // Slot 2 (24 / 32 bytes used - Tightly Packed)
         uint32 activatedAt;
         uint32 moveOutInitiatedAt;
         uint32 disputeDeadline;
+        uint32 nextRentDueDate;
+        uint32 lastRentPaidAt;
+        uint32 lateRentPaymentsCount;
 
         // Slot 3 (32 bytes) - Rent denominated in USD (8 decimals, e.g., 500 * 10^8 for $500)
         uint256 rentUSD;
@@ -73,6 +76,10 @@ contract BondFlow is ReentrancyGuard, AutomationCompatibleInterface {
 
     /// @notice Short dispute period used for fast testing/demonstrations (120 seconds)
     uint256 public constant DEMO_DISPUTE_PERIOD = 120 seconds;
+
+    /// @notice Standard rent cycle interval (30 days in production, 60 seconds in demo mode)
+    uint32 public constant DEFAULT_RENT_INTERVAL = 30 days;
+    uint32 public constant DEMO_RENT_INTERVAL = 60 seconds;
 
     /// @notice Chainlink ETH/USD price feed aggregator
     AggregatorV3Interface public immutable priceFeed;
@@ -114,8 +121,10 @@ contract BondFlow is ReentrancyGuard, AutomationCompatibleInterface {
     error InvalidStateTransition(LeaseStatus current, LeaseStatus required);
     error InsufficientDepositSent(uint256 sentWei, uint256 requiredWei);
     error InsufficientRentSent(uint256 sentWei, uint256 requiredWei);
+    error OracleInvalidRoundId();
     error OraclePriceNegativeOrZero(int256 price);
     error OraclePriceStale(uint256 updatedAt, uint256 currentTime);
+    error OracleIncompleteRound(uint80 roundId, uint80 answeredInRound);
     error DisputeWindowStillActive(uint256 deadline, uint256 currentTime);
     error DisputeWindowAlreadyExpired();
     error ETHTransferFailed(address recipient, uint256 amount);
@@ -139,7 +148,8 @@ contract BondFlow is ReentrancyGuard, AutomationCompatibleInterface {
         uint256 indexed leaseId,
         address indexed tenant,
         uint256 depositWeiLocked,
-        uint256 activatedAt
+        uint256 activatedAt,
+        uint256 nextRentDueDate
     );
 
     event RentPaid(
@@ -147,6 +157,8 @@ contract BondFlow is ReentrancyGuard, AutomationCompatibleInterface {
         address indexed tenant,
         uint256 rentWeiPaid,
         uint32 onTimeCount,
+        uint32 lateCount,
+        uint32 nextRentDueDate,
         uint256 timestamp
     );
 
@@ -300,11 +312,15 @@ contract BondFlow is ReentrancyGuard, AutomationCompatibleInterface {
             revert InsufficientDepositSent(msg.value, requiredWei);
         }
 
+        uint32 rentInterval = isDemoMode ? DEMO_RENT_INTERVAL : DEFAULT_RENT_INTERVAL;
+        uint32 firstDueDate = uint32(block.timestamp + rentInterval);
+
         // Checks-Effects: Update state before transferring/custodying funds
         lease.status = LeaseStatus.Active;
         lease.tenantSigned = true;
         lease.depositWeiLocked = requiredWei;
         lease.activatedAt = uint32(block.timestamp);
+        lease.nextRentDueDate = firstDueDate;
 
         // Forward principal to yield vault if active
         if (address(yieldVault) != address(0)) {
@@ -318,16 +334,17 @@ contract BondFlow is ReentrancyGuard, AutomationCompatibleInterface {
             if (!refundSuccess) revert ETHTransferFailed(msg.sender, excessWei);
         }
 
-        emit LeaseActivated(leaseId, msg.sender, requiredWei, block.timestamp);
+        emit LeaseActivated(leaseId, msg.sender, requiredWei, block.timestamp, firstDueDate);
     }
 
     // -------------------------------------------------------------------------
-    // Phase 2: Monthly Rent & Credit Payment Tracking
+    // Phase 2: Monthly Rent & Credit Payment Tracking (Day 2 Focus)
     // -------------------------------------------------------------------------
 
     /**
      * @notice Tenant pays monthly rent in ETH, converted dynamically from USD.
-     * @dev Tracks payment fidelity and immediately forwards rent to landlord (non-custodial rent).
+     * @dev Automatically tracks on-time vs late payment history for decentralized credit scoring.
+     *      Forwards rent directly to landlord (non-custodial).
      * @param leaseId The active lease identifier
      */
     function payMonthlyRent(
@@ -340,9 +357,18 @@ contract BondFlow is ReentrancyGuard, AutomationCompatibleInterface {
             revert InsufficientRentSent(msg.value, requiredRentWei);
         }
 
-        // Increment on-time payment track record
+        // Credit Underwriting: Evaluate whether payment was submitted on or before due date
+        if (block.timestamp <= lease.nextRentDueDate) {
+            lease.onTimeRentPaymentsCount++;
+        } else {
+            lease.lateRentPaymentsCount++;
+        }
+
         lease.totalRentPaymentsCount++;
-        lease.onTimeRentPaymentsCount++;
+        lease.lastRentPaidAt = uint32(block.timestamp);
+
+        uint32 rentInterval = isDemoMode ? DEMO_RENT_INTERVAL : DEFAULT_RENT_INTERVAL;
+        lease.nextRentDueDate = uint32(block.timestamp + rentInterval);
 
         // Checks-Effects: Forward rent directly to the landlord
         (bool rentSuccess, ) = payable(lease.landlord).call{value: requiredRentWei}("");
@@ -355,7 +381,15 @@ contract BondFlow is ReentrancyGuard, AutomationCompatibleInterface {
             if (!refundSuccess) revert ETHTransferFailed(msg.sender, excessWei);
         }
 
-        emit RentPaid(leaseId, msg.sender, requiredRentWei, lease.onTimeRentPaymentsCount, block.timestamp);
+        emit RentPaid(
+            leaseId,
+            msg.sender,
+            requiredRentWei,
+            lease.onTimeRentPaymentsCount,
+            lease.lateRentPaymentsCount,
+            lease.nextRentDueDate,
+            block.timestamp
+        );
     }
 
     // -------------------------------------------------------------------------
@@ -571,8 +605,62 @@ contract BondFlow is ReentrancyGuard, AutomationCompatibleInterface {
     }
 
     // -------------------------------------------------------------------------
-    // Oracle Calculation & Conversions
+    // Dynamic Pricing & Chainlink Oracle Sanity Verification (Day 2 Focus)
     // -------------------------------------------------------------------------
+
+    /**
+     * @notice Internal helper executing all Chainlink oracle data sanity & anti-staleness validations.
+     * @dev Validates round completeness, positive price, recent timestamp, and non-zero roundId.
+     * @return ethPrice8Decimals Validated ETH price with 8 decimals
+     */
+    function _getValidatedPrice() internal view returns (uint256 ethPrice8Decimals) {
+        (
+            uint80 roundId,
+            int256 price,
+            ,
+            uint256 updatedAt,
+            uint80 answeredInRound
+        ) = priceFeed.latestRoundData();
+
+        if (roundId == 0) revert OracleInvalidRoundId();
+        if (price <= 0) revert OraclePriceNegativeOrZero(price);
+        if (updatedAt == 0 || block.timestamp < updatedAt) {
+            revert OraclePriceStale(updatedAt, block.timestamp);
+        }
+        if (block.timestamp - updatedAt > ORACLE_MAX_STALENESS) {
+            revert OraclePriceStale(updatedAt, block.timestamp);
+        }
+        if (answeredInRound < roundId) {
+            revert OracleIncompleteRound(roundId, answeredInRound);
+        }
+
+        ethPrice8Decimals = uint256(price);
+    }
+
+    /**
+     * @notice Returns the validated latest ETH price from Chainlink oracle along with its timestamp.
+     * @return price ETH price in USD with 8 decimals (e.g., $3,000.00 = 300,000,000,000)
+     * @return updatedAt Timestamp when the price was last updated
+     */
+    function getLatestEthPrice() external view returns (uint256 price, uint256 updatedAt) {
+        (
+            uint80 roundId,
+            int256 rawPrice,
+            ,
+            uint256 ts,
+            uint80 answeredInRound
+        ) = priceFeed.latestRoundData();
+
+        if (roundId == 0) revert OracleInvalidRoundId();
+        if (rawPrice <= 0) revert OraclePriceNegativeOrZero(rawPrice);
+        if (ts == 0 || block.timestamp < ts || block.timestamp - ts > ORACLE_MAX_STALENESS) {
+            revert OraclePriceStale(ts, block.timestamp);
+        }
+        if (answeredInRound < roundId) {
+            revert OracleIncompleteRound(roundId, answeredInRound);
+        }
+        return (uint256(rawPrice), ts);
+    }
 
     /**
      * @notice Converts a USD amount (8 decimals) to required ETH in wei using Chainlink Price Feed.
@@ -581,14 +669,7 @@ contract BondFlow is ReentrancyGuard, AutomationCompatibleInterface {
      * @return requiredWei Equivalent amount in wei
      */
     function getEthAmountFromUSD(uint256 usdAmount) public view returns (uint256 requiredWei) {
-        (, int256 price, , uint256 updatedAt, ) = priceFeed.latestRoundData();
-
-        if (price <= 0) revert OraclePriceNegativeOrZero(price);
-        if (block.timestamp - updatedAt > ORACLE_MAX_STALENESS) {
-            revert OraclePriceStale(updatedAt, block.timestamp);
-        }
-
-        uint256 ethPrice8Decimals = uint256(price);
+        uint256 ethPrice8Decimals = _getValidatedPrice();
         // Both usdAmount and ethPrice8Decimals have 8 decimals:
         // (usdAmount * 1e18) / ethPrice = wei
         requiredWei = (usdAmount * 1e18) / ethPrice8Decimals;
@@ -600,15 +681,61 @@ contract BondFlow is ReentrancyGuard, AutomationCompatibleInterface {
      * @return usdAmount Equivalent value in USD with 8 decimals
      */
     function getUSDAmountFromEth(uint256 weiAmount) public view returns (uint256 usdAmount) {
-        (, int256 price, , uint256 updatedAt, ) = priceFeed.latestRoundData();
-
-        if (price <= 0) revert OraclePriceNegativeOrZero(price);
-        if (block.timestamp - updatedAt > ORACLE_MAX_STALENESS) {
-            revert OraclePriceStale(updatedAt, block.timestamp);
-        }
-
-        uint256 ethPrice8Decimals = uint256(price);
+        uint256 ethPrice8Decimals = _getValidatedPrice();
         usdAmount = (weiAmount * ethPrice8Decimals) / 1e18;
+    }
+
+    /**
+     * @notice Computes required deposit wei including a slippage tolerance cushion for Web3 frontend.
+     * @dev Excess sent by tenant is always automatically refunded during signAndDeposit().
+     * @param leaseId The lease ID
+     * @param slippageBps Slippage buffer in basis points (e.g., 200 = 2% buffer)
+     * @return recommendedDepositWei Suggested msg.value with slippage cushion
+     */
+    function getDepositRequiredWeiWithTolerance(
+        uint256 leaseId,
+        uint256 slippageBps
+    ) external view returns (uint256 recommendedDepositWei) {
+        uint256 baseWei = getEthAmountFromUSD(_leases[leaseId].depositUSD);
+        recommendedDepositWei = baseWei + ((baseWei * slippageBps) / 10000);
+    }
+
+    /**
+     * @notice Computes required rent wei including a slippage tolerance cushion for Web3 frontend.
+     * @param leaseId The lease ID
+     * @param slippageBps Slippage buffer in basis points (e.g., 200 = 2% buffer)
+     * @return recommendedRentWei Suggested msg.value with slippage cushion
+     */
+    function getRentRequiredWeiWithTolerance(
+        uint256 leaseId,
+        uint256 slippageBps
+    ) external view returns (uint256 recommendedRentWei) {
+        uint256 baseWei = getEthAmountFromUSD(_leases[leaseId].rentUSD);
+        recommendedRentWei = baseWei + ((baseWei * slippageBps) / 10000);
+    }
+
+    // -------------------------------------------------------------------------
+    // Cryptographic Non-Repudiation & SHA-256 Verification (Sync 2 Checkpoint)
+    // -------------------------------------------------------------------------
+
+    /**
+     * @notice Computes SHA-256 fingerprint using native EVM sha256 precompile.
+     * @dev Matches browser Web Crypto API: crypto.subtle.digest('SHA-256', buffer)
+     * @param data Arbitrary raw bytes (video chunk, metadata JSON, inventory list)
+     * @return digest 32-byte SHA-256 hash
+     */
+    function computeSHA256(bytes memory data) public pure returns (bytes32 digest) {
+        digest = sha256(data);
+    }
+
+    /**
+     * @notice Verifies whether a given raw data input matches a recorded conditionHash.
+     * @param data Raw bytes
+     * @param expectedHash Hash stored on-chain
+     * @return isValid True if SHA-256(data) equals expectedHash
+     */
+    function verifyConditionHash(bytes memory data, bytes32 expectedHash) public pure returns (bool isValid) {
+        isValid = (sha256(data) == expectedHash);
     }
 
     // -------------------------------------------------------------------------

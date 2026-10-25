@@ -13,6 +13,7 @@ contract MockV3Aggregator is AggregatorV3Interface {
     int256 private _answer;
     uint256 private _updatedAt;
     uint80 private _roundId;
+    uint80 private _answeredInRound;
 
     constructor(uint8 _decimals, int256 _initialAnswer) {
         decimals = _decimals;
@@ -21,18 +22,26 @@ contract MockV3Aggregator is AggregatorV3Interface {
         version = 1;
         _updatedAt = block.timestamp;
         _roundId = 1;
+        _answeredInRound = 1;
     }
 
     function updateAnswer(int256 newAnswer) external {
         _answer = newAnswer;
         _updatedAt = block.timestamp;
         _roundId++;
+        _answeredInRound = _roundId;
     }
 
-    function updateRoundData(uint80 roundId, int256 answer, uint256 updatedAt) external {
+    function updateRoundData(
+        uint80 roundId,
+        int256 answer,
+        uint256 updatedAt,
+        uint80 answeredInRound
+    ) external {
         _roundId = roundId;
         _answer = answer;
         _updatedAt = updatedAt;
+        _answeredInRound = answeredInRound;
     }
 
     function latestRoundData() external view override returns (
@@ -42,7 +51,7 @@ contract MockV3Aggregator is AggregatorV3Interface {
         uint256 updatedAt,
         uint80 answeredInRound
     ) {
-        return (_roundId, _answer, _updatedAt, _updatedAt, _roundId);
+        return (_roundId, _answer, _updatedAt, _updatedAt, _answeredInRound);
     }
 
     function getRoundData(uint80 _requestedRoundId) external view override returns (
@@ -52,6 +61,6 @@ contract MockV3Aggregator is AggregatorV3Interface {
         uint256 updatedAt,
         uint80 answeredInRound
     ) {
-        return (_requestedRoundId, _answer, _updatedAt, _updatedAt, _requestedRoundId);
+        return (_requestedRoundId, _answer, _updatedAt, _updatedAt, _answeredInRound);
     }
 }
