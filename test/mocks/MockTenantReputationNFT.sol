@@ -12,9 +12,14 @@ contract MockTenantReputationNFT is ITenantReputationNFT {
 
     function mintPrimeTenantBadge(
         address tenant,
-        uint256 /* leaseId */,
+        uint256,
+        /* leaseId */
         uint256 /* onTimePayments */
-    ) external override returns (uint256 tokenId) {
+    )
+        external
+        override
+        returns (uint256 tokenId)
+    {
         tokenId = _nextTokenId++;
         _primeBadges[tenant] = true;
         badgeHolders[tokenId] = tenant;

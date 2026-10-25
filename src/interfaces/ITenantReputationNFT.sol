@@ -11,11 +11,9 @@ interface ITenantReputationNFT {
      * @param onTimePayments The total count of on-time monthly payments made.
      * @return tokenId The ID of the newly minted soulbound token.
      */
-    function mintPrimeTenantBadge(
-        address tenant,
-        uint256 leaseId,
-        uint256 onTimePayments
-    ) external returns (uint256 tokenId);
+    function mintPrimeTenantBadge(address tenant, uint256 leaseId, uint256 onTimePayments)
+        external
+        returns (uint256 tokenId);
 
     /**
      * @notice Checks if an address holds a Prime Tenant reputation badge.

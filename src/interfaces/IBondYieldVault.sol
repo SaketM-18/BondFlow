@@ -17,8 +17,7 @@ interface IBondYieldVault {
      * @return principal The original principal deposited.
      * @return yieldAccrued The simulated yield accrued over the tenancy period.
      */
-    function withdrawEscrow(
-        uint256 leaseId,
-        address payable to
-    ) external returns (uint256 principal, uint256 yieldAccrued);
+    function withdrawEscrow(uint256 leaseId, address payable to)
+        external
+        returns (uint256 principal, uint256 yieldAccrued);
 }

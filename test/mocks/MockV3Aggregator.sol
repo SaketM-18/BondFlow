@@ -32,35 +32,28 @@ contract MockV3Aggregator is AggregatorV3Interface {
         _answeredInRound = _roundId;
     }
 
-    function updateRoundData(
-        uint80 roundId,
-        int256 answer,
-        uint256 updatedAt,
-        uint80 answeredInRound
-    ) external {
+    function updateRoundData(uint80 roundId, int256 answer, uint256 updatedAt, uint80 answeredInRound) external {
         _roundId = roundId;
         _answer = answer;
         _updatedAt = updatedAt;
         _answeredInRound = answeredInRound;
     }
 
-    function latestRoundData() external view override returns (
-        uint80 roundId,
-        int256 answer,
-        uint256 startedAt,
-        uint256 updatedAt,
-        uint80 answeredInRound
-    ) {
+    function latestRoundData()
+        external
+        view
+        override
+        returns (uint80 roundId, int256 answer, uint256 startedAt, uint256 updatedAt, uint80 answeredInRound)
+    {
         return (_roundId, _answer, _updatedAt, _updatedAt, _answeredInRound);
     }
 
-    function getRoundData(uint80 _requestedRoundId) external view override returns (
-        uint80 roundId,
-        int256 answer,
-        uint256 startedAt,
-        uint256 updatedAt,
-        uint80 answeredInRound
-    ) {
+    function getRoundData(uint80 _requestedRoundId)
+        external
+        view
+        override
+        returns (uint80 roundId, int256 answer, uint256 startedAt, uint256 updatedAt, uint80 answeredInRound)
+    {
         return (_requestedRoundId, _answer, _updatedAt, _updatedAt, _answeredInRound);
     }
 }

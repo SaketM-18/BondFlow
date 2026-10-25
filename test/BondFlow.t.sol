@@ -19,8 +19,8 @@ contract BondFlowTest is Test {
     address public stranger = makeAddr("stranger");
 
     int256 constant INITIAL_ETH_PRICE = 3000 * 10 ** 8; // $3,000
-    uint256 constant RENT_USD = 500 * 10 ** 8;          // $500
-    uint256 constant DEPOSIT_USD = 1500 * 10 ** 8;      // $1,500
+    uint256 constant RENT_USD = 500 * 10 ** 8; // $500
+    uint256 constant DEPOSIT_USD = 1500 * 10 ** 8; // $1,500
 
     bytes32 constant WALKTHROUGH_HASH = keccak256("sha256:condition_report_v1");
     bytes32 constant DAMAGE_HASH = keccak256("sha256:damage_report_exit");
@@ -50,10 +50,7 @@ contract BondFlowTest is Test {
         uint256 timestamp
     );
     event AutoRefundExecuted(
-        uint256 indexed leaseId,
-        address indexed tenant,
-        uint256 refundAmountWei,
-        uint256 timestamp
+        uint256 indexed leaseId, address indexed tenant, uint256 refundAmountWei, uint256 timestamp
     );
 
     function setUp() public {
@@ -143,9 +140,7 @@ contract BondFlowTest is Test {
         uint256 leaseId = bondFlow.createLease(tenant, RENT_USD, DEPOSIT_USD, WALKTHROUGH_HASH);
 
         vm.prank(tenant);
-        vm.expectRevert(
-            abi.encodeWithSelector(BondFlow.InsufficientDepositSent.selector, 0.4 ether, 0.5 ether)
-        );
+        vm.expectRevert(abi.encodeWithSelector(BondFlow.InsufficientDepositSent.selector, 0.4 ether, 0.5 ether));
         bondFlow.signAndDeposit{value: 0.4 ether}(leaseId);
     }
 
@@ -267,9 +262,7 @@ contract BondFlowTest is Test {
     function test_oracleRevert_incompleteRound() public {
         // answeredInRound (1) < roundId (2)
         mockOracle.updateRoundData(2, INITIAL_ETH_PRICE, block.timestamp, 1);
-        vm.expectRevert(
-            abi.encodeWithSelector(BondFlow.OracleIncompleteRound.selector, 2, 1)
-        );
+        vm.expectRevert(abi.encodeWithSelector(BondFlow.OracleIncompleteRound.selector, 2, 1));
         bondFlow.getEthAmountFromUSD(RENT_USD);
     }
 
@@ -288,9 +281,7 @@ contract BondFlowTest is Test {
 
     function test_oracleRevert_negativePrice() public {
         mockOracle.updateAnswer(-500);
-        vm.expectRevert(
-            abi.encodeWithSelector(BondFlow.OraclePriceNegativeOrZero.selector, -500)
-        );
+        vm.expectRevert(abi.encodeWithSelector(BondFlow.OraclePriceNegativeOrZero.selector, -500));
         bondFlow.getEthAmountFromUSD(RENT_USD);
     }
 
@@ -362,7 +353,7 @@ contract BondFlowTest is Test {
         vm.prank(tenant);
         bondFlow.initiateMoveOut(leaseId);
 
-        (bool upkeepNeeded, ) = bondFlow.checkUpkeep("");
+        (bool upkeepNeeded,) = bondFlow.checkUpkeep("");
         assertFalse(upkeepNeeded);
 
         vm.warp(block.timestamp + 121 seconds);

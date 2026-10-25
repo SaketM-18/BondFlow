@@ -10,9 +10,7 @@ interface AutomationCompatibleInterface {
      * @return upkeepNeeded Boolean indicating whether upkeep is needed.
      * @return performData Bytes data passed to performUpkeep if upkeep is needed.
      */
-    function checkUpkeep(
-        bytes calldata checkData
-    ) external view returns (bool upkeepNeeded, bytes memory performData);
+    function checkUpkeep(bytes calldata checkData) external view returns (bool upkeepNeeded, bytes memory performData);
 
     /**
      * @notice Performs the actual upkeep work when triggered by the keeper network or manual fallback.

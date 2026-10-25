@@ -13,17 +13,18 @@ contract MockBondYieldVault is IBondYieldVault {
         principalDeposited[leaseId] += msg.value;
     }
 
-    function withdrawEscrow(
-        uint256 leaseId,
-        address payable to
-    ) external override returns (uint256 principal, uint256 yieldAccrued) {
+    function withdrawEscrow(uint256 leaseId, address payable to)
+        external
+        override
+        returns (uint256 principal, uint256 yieldAccrued)
+    {
         principal = principalDeposited[leaseId];
         principalDeposited[leaseId] = 0;
 
         yieldAccrued = (principal * simulatedYieldBps) / 10000;
         uint256 total = principal + yieldAccrued;
 
-        (bool success, ) = to.call{value: total}("");
+        (bool success,) = to.call{value: total}("");
         require(success, "Vault transfer failed");
     }
 
