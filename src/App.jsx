@@ -3,6 +3,7 @@ import { ConnectButton } from '@rainbow-me/rainbowkit';
 import { useAccount, useBalance } from 'wagmi';
 import './App.css';
 import LandlordLeaseCreation from "./components/LandlordLeaseCreation";
+import TenantLeaseDashboard from "./components/TenantLeaseDashboard";
 
 function App() {
   const [activeTab, setActiveTab] = useState('overview');
@@ -324,23 +325,7 @@ function App() {
               A single place to view rental information and your reputation.
             </p>
 
-            <div className="portal-grid">
-              <InfoCard
-                icon="▤"
-                title="My Rental"
-                description="Your rental agreement and property details will appear here."
-              />
-              <InfoCard
-                icon="◇"
-                title="My Deposit"
-                description="Track security deposit information when the contract integration is available."
-              />
-              <InfoCard
-                icon="★"
-                title="My Reputation"
-                description="Your tenant reputation information will be displayed here."
-              />
-            </div>
+            <TenantLeaseDashboard />
           </section>
         )}
 

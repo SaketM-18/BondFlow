@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { useAccount, useChainId, usePublicClient, useWriteContract } from "wagmi";
+import bondFlowAbi from "../abi-BondFlow-temp.json";
+import { BONDFLOW_ADDRESS, BONDFLOW_CHAIN_ID } from "../contracts/bondFlowConfig";
 
 const ETH_PRICE_URL =
   "https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd";
@@ -14,6 +17,17 @@ function formatUSD(value) {
 function formatETH(value) {
   if (!Number.isFinite(value)) return "—";
   return `${value.toFixed(6)} ETH`;
+}
+
+function usdToContractUnits(value) {
+  const [wholePart, decimalPart = ""] = String(value).split(".");
+  const paddedDecimals = decimalPart.padEnd(8, "0");
+
+  if (paddedDecimals.length > 8) {
+    throw new Error("USD amounts cannot have more than 8 decimal places.");
+  }
+
+  return BigInt(wholePart) * 100000000n + BigInt(paddedDecimals || "0");
 }
 
 // SHA-256 using the browser's built-in Web Crypto API.
@@ -33,6 +47,10 @@ async function sha256File(file) {
 }
 
 export default function LandlordLeaseCreation({ onLeaseCreated }) {
+  const { address, isConnected } = useAccount();
+  const chainId = useChainId();
+  const publicClient = usePublicClient();
+  const { writeContractAsync } = useWriteContract();
   const fileInputRef = useRef(null);
 
   const [tenantAddress, setTenantAddress] = useState("");
@@ -136,16 +154,43 @@ export default function LandlordLeaseCreation({ onLeaseCreated }) {
     processVideo(event.dataTransfer.files?.[0]);
   }
 
+
   async function handleSubmit(event) {
     event.preventDefault();
     setError("");
     setSuccess("");
 
-    if (!/^0x[a-fA-F0-9]{40}$/.test(tenantAddress.trim())) {
+    // 1. Check wallet connection
+    if (!isConnected || !address) {
+      setError("Connect your landlord wallet first.");
+      return;
+    }
+
+    // 2. Ensure the wallet is connected to our local Anvil network
+    if (chainId !== BONDFLOW_CHAIN_ID) {
+      setError("Switch your wallet to Anvil Local (Chain ID 31337).");
+      return;
+    }
+
+    if (!publicClient) {
+      setError("Blockchain client is unavailable.");
+      return;
+    }
+
+    // 3. Validate the tenant wallet address
+    const tenant = tenantAddress.trim();
+
+    if (!/^0x[a-fA-F0-9]{40}$/.test(tenant)) {
       setError("Enter a valid 42-character Ethereum wallet address.");
       return;
     }
 
+    if (tenant.toLowerCase() === address.toLowerCase()) {
+      setError("The tenant and landlord must use different wallet addresses.");
+      return;
+    }
+
+    // 4. Validate rent and deposit
     const rent = Number(rentUSD);
     const deposit = Number(depositUSD);
 
@@ -154,46 +199,88 @@ export default function LandlordLeaseCreation({ onLeaseCreated }) {
       return;
     }
 
-    if (!Number.isFinite(deposit) || deposit < 0) {
-      setError("The security deposit cannot be negative.");
+    if (!Number.isFinite(deposit) || deposit <= 0) {
+      setError("The security deposit must be greater than $0.");
       return;
     }
 
+    // 5. Ensure the video has been selected and hashed
     if (!video || !videoHash || hashing) {
       setError("Select a video and wait for its SHA-256 hash to finish.");
       return;
     }
 
-    const leaseDraft = {
-      tenantAddress: tenantAddress.trim(),
-      rentUSD: rent,
-      depositUSD: deposit,
-      videoName: video.name,
-      videoSizeBytes: video.size,
-      videoSha256: videoHash,
-      ethUsdPrice: price,
-      rentETH: price ? rent / price : null,
-      depositETH: price ? deposit / price : null,
-      createdAt: new Date().toISOString(),
-    };
-
     setSubmitting(true);
 
     try {
-      // This creates a frontend draft only. It does not submit a blockchain
-      // transaction or create a lease on-chain.
-      if (onLeaseCreated) {
-        await onLeaseCreated(leaseDraft);
+      // Convert USD amounts to 8-decimal contract units without floating-point math.
+      const rentUnits = usdToContractUnits(rentUSD);
+      const depositUnits = usdToContractUnits(depositUSD);
+
+      // The SHA-256 hash is 32 bytes, represented as a 0x-prefixed bytes32.
+      const conditionHash = `0x${videoHash}`;
+
+      // 6. Submit the createLease transaction to BondFlow
+      setSuccess("Submitting lease transaction…");
+
+      const hash = await writeContractAsync({
+        address: BONDFLOW_ADDRESS,
+        abi: bondFlowAbi,
+        functionName: "createLease",
+        args: [tenant, rentUnits, depositUnits, conditionHash],
+        chainId: BONDFLOW_CHAIN_ID,
+      });
+
+      // 7. Wait until Anvil confirms the transaction
+      setSuccess(`Transaction submitted (${hash.slice(0, 10)}…). Waiting for confirmation…`);
+
+      const receipt = await publicClient.waitForTransactionReceipt({ hash });
+
+      if (receipt.status !== "success") {
+        throw new Error("The lease transaction reverted.");
       }
 
-      setSuccess("Lease draft prepared successfully.");
-      console.log("BondFlow lease draft:", leaseDraft);
+      // 8. Save the lease information for the existing frontend callback
+      const leaseDraft = {
+        tenantAddress: tenant,
+        landlordAddress: address,
+        rentUSD: rent,
+        depositUSD: deposit,
+        videoName: video.name,
+        videoSizeBytes: video.size,
+        videoSha256: videoHash,
+        ethUsdPrice: price,
+        rentETH: price ? rent / price : null,
+        depositETH: price ? deposit / price : null,
+        transactionHash: hash,
+        blockNumber: Number(receipt.blockNumber),
+        chainId: BONDFLOW_CHAIN_ID,
+        createdAt: new Date().toISOString(),
+      };
+
+      if (onLeaseCreated) {
+        try {
+          await onLeaseCreated(leaseDraft);
+        } catch (callbackError) {
+          console.error("Lease was created on-chain, but the UI callback failed:", callbackError);
+        }
+      }
+
+      // 9. Show successful confirmation
+      setSuccess(`Lease created successfully! Transaction: ${hash}`);
+      console.log("BondFlow lease created:", leaseDraft);
     } catch (err) {
-      setError(err.message || "Could not prepare the lease draft.");
+      console.error("BondFlow createLease failed:", err);
+      setError(
+        err.shortMessage ||
+        err.message ||
+        "Failed to create the lease on-chain."
+      );
     } finally {
       setSubmitting(false);
     }
   }
+
 
   const rent = Number(rentUSD);
   const deposit = Number(depositUSD);
@@ -311,7 +398,7 @@ export default function LandlordLeaseCreation({ onLeaseCreated }) {
               <input
                 id="depositUSD"
                 type="number"
-                min="0"
+                min="0.01"
                 step="0.01"
                 value={depositUSD}
                 onChange={(event) => setDepositUSD(event.target.value)}
@@ -414,13 +501,11 @@ export default function LandlordLeaseCreation({ onLeaseCreated }) {
           disabled={submitting || hashing}
           className="w-full rounded-xl bg-indigo-600 px-5 py-3 font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {submitting ? "Preparing draft…" : "Prepare Lease Draft"}
+          {submitting ? "Creating Lease…" : "Create Lease"}
         </button>
 
         <p className="text-xs leading-5 text-slate-500">
-          Demo status: this form validates the details and prepares a local
-          draft. It does not create a lease, upload the video, or send a
-          blockchain transaction yet.
+        Lease creation submits a transaction to the BondFlow smart contract on your connected network. The walkthrough video stays in your browser; only its SHA-256 hash is recorded on-chain.
         </p>
       </form>
     </section>
