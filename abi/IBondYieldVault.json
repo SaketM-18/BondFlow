@@ -1,0 +1,46 @@
+[
+    {
+        "type":  "function",
+        "name":  "depositEscrow",
+        "inputs":  [
+                       {
+                           "name":  "leaseId",
+                           "type":  "uint256",
+                           "internalType":  "uint256"
+                       }
+                   ],
+        "outputs":  [
+
+                    ],
+        "stateMutability":  "payable"
+    },
+    {
+        "type":  "function",
+        "name":  "withdrawEscrow",
+        "inputs":  [
+                       {
+                           "name":  "leaseId",
+                           "type":  "uint256",
+                           "internalType":  "uint256"
+                       },
+                       {
+                           "name":  "to",
+                           "type":  "address",
+                           "internalType":  "address payable"
+                       }
+                   ],
+        "outputs":  [
+                        {
+                            "name":  "principal",
+                            "type":  "uint256",
+                            "internalType":  "uint256"
+                        },
+                        {
+                            "name":  "yieldAccrued",
+                            "type":  "uint256",
+                            "internalType":  "uint256"
+                        }
+                    ],
+        "stateMutability":  "nonpayable"
+    }
+]
