@@ -1,184 +1,213 @@
-# BondFlow: Condition-Anchored Tenancy Bond Escrow & On-Chain Credit Protocol
+# 🏢 BondFlow: Condition-Anchored Tenancy Bond Escrow & On-Chain Credit Protocol
 
-**Subject:** Blockchain Engineering (FinTech Track)  
-**Academic Alignment:** Problem Statement 7 (Multi-Sig Escrow & Settlement) & Problem Statement 8 (Decentralized Credit Scoring)  
-**Team Members & Roles:**
-* **Saket:** Lead Protocol & Security Architect (Core State Machine, Chainlink Oracles, Gas Optimization & Security Audit)
-* **Skanda:** Frontend & Web3 Integration Engineer (Vite + React DApp, Browser Web Crypto SHA-256 Hasher, Wallet UI)
-* **Shreyash:** Tokenomics, Testnet Ops & Deliverables Lead (Soulbound Token, Yield Vault, Testnet Ops, Documentation & Slide Deck)
+<p align="center">
+  <img src="https://img.shields.io/badge/Solidity-0.8.24-363636?logo=solidity&logoColor=white" alt="Solidity" />
+  <img src="https://img.shields.io/badge/Foundry-1.8.6-orange?logo=ethereum&logoColor=white" alt="Foundry" />
+  <img src="https://img.shields.io/badge/Tests-101%2F101%20Passing-success?logo=checkmarx&logoColor=white" alt="Tests" />
+  <img src="https://img.shields.io/badge/Chainlink-Price%20Feeds%20%26%20Keepers-375BD2?logo=chainlink&logoColor=white" alt="Chainlink" />
+  <img src="https://img.shields.io/badge/Frontend-React%2019%20%7C%20Vite%20%7C%20Tailwind-61DAFB?logo=react&logoColor=black" alt="React" />
+  <img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License" />
+</p>
 
 ---
 
-## 1. Executive Summary
+## 📌 Course & Project Overview
 
-**BondFlow** is a decentralized tenancy protocol designed to eliminate the multi-billion dollar friction of arbitrary rental deposit deductions, landlord-tenant distrust, and idle locked capital. By synthesizing **cryptographic condition anchoring (SHA-256)**, **real-time oracle conversion (Chainlink ETH/USD)**, **anti-ghosting time-locks (Chainlink Automation)**, **DeFi capital efficiency (BondYieldVault)**, and **decentralized credit reputation (Soulbound ERC-721 NFTs)**, BondFlow creates a transparent, non-custodial rental financial layer.
+* **Subject:** Blockchain Engineering (FinTech Track)
+* **Academic Rubric Alignment:**
+  * **Problem Statement 7:** Multi-Signature & Decentralized Escrow Settlement
+  * **Problem Statement 8:** Decentralized Identity & Credit Scoring Protocol
+* **Core Value Proposition:** Eliminating arbitrary security deposit deductions, landlord-tenant friction, and locked capital inefficiency through cryptographic proofs, dynamic oracles, automated time-locks, and Soulbound reputation badges.
+
+---
+
+## 👥 Engineering Team & Role Allocation
+
+| Member | Title & Focus | Key Deliverables |
+| :--- | :--- | :--- |
+| **Saket** | **Lead Protocol & Security Architect** | Core `BondFlow.sol` escrow state machine, Chainlink ETH/USD oracle math, automated anti-ghosting keeper triggers, reentrancy defense, custom errors, gas optimization, and 72 audit/unit tests. |
+| **Skanda** | **Frontend & Web3 Integration Engineer** | React 19 + Vite + Tailwind CSS Web3 DApp, RainbowKit / Wagmi / Viem wallet connectivity, browser Web Crypto SHA-256 media hashing, Landlord & Tenant portals. |
+| **Shreyash** | **Tokenomics, Testnet Ops & Deliverables Lead** | `TenantReputationNFT.sol` (Soulbound ERC-721 token with dynamic on-chain SVG metadata), `BondYieldVault.sol` (5% APY yield vault), simulation scripts, and academic documentation. |
+
+---
+
+## 🏗️ Architectural Flow & State Lifecycle
+
+```mermaid
+graph TD
+    A[1. Landlord Creates Lease] -->|Records SHA-256 Walkthrough Hash| B[Created Status]
+    B -->|2. Tenant Signs & Locks ETH Deposit via Chainlink Oracle| C[Active Status]
+    C -->|3. Escrow Deposited to BondYieldVault| D[Earning 5% APY Yield]
+    C -->|4. Monthly Rent Paid on Time| E[Fidelity Credit Counter Increments]
+    C -->|5. Tenant Initiates Move-Out| F[MoveOutPending Status]
+    F -->|6a. Landlord Approves Full Refund| G[Settled: Principal + Accrued Yield Disbursed + Soulbound NFT Minted]
+    F -->|6b. Landlord Inactive for 7 Days / 120s Demo| H[Chainlink Automation Keeper Triggers Auto-Refund + SBT Minted]
+    F -->|6c. Landlord Claims Deduction with Photo Proof| I[Disputed: Contract Holds Dispute for Arbitration / Settlement]
+```
+
+---
+
+## ⚡ Key Protocol Innovations
+
+### 1. Cryptographic Condition Non-Repudiation (SHA-256)
+Walkthrough inspection videos and checklists are hashed client-side in the browser using the EVM-aligned **Web Crypto API** (`crypto.subtle.digest('SHA-256')`). Only the 32-byte digest is committed to the blockchain, providing tamper-proof evidence for pennies while heavy media stays off-chain.
+
+### 2. Real-Time Dynamic Oracle Peg (Chainlink ETH/USD)
+Agreements are negotiated in stable USD terms (e.g., $1,500 security deposit, $500/month rent). When executing transactions, `BondFlow.sol` queries the **Chainlink ETH/USD Aggregator** (`0x694AA176...`) in real-time to compute the exact required `msg.value` in wei, complete with configurable slippage cushions.
+
+### 3. Anti-Ghosting Time-Lock (Chainlink Automation)
+When a tenant moves out, a 7-day dispute countdown begins (configurable to 120 seconds in demo mode). If the landlord fails to inspect or claim damages within this window, Chainlink Automation triggers `performUpkeep()`, automatically disbursing 100% of the deposit back to the tenant.
+
+### 4. Capital Efficiency via DeFi Yield Accrual (`BondYieldVault.sol`)
+Rather than remaining idle in a custodial account, escrowed funds are routed to a yield vault generating a simulated **5.0% APY**. On clean checkout, the tenant receives both their original deposit principal and the accumulated interest.
+
+### 5. Soulbound On-Chain Credit Scoring (`TenantReputationNFT.sol`)
+Tenants build verified, portable credit history. Clean checkouts award a non-transferable **Soulbound Token (SBT)** featuring dynamic on-chain SVG graphics and credit tiers:
+* 🥈 **Silver Tier:** 1 successful clean tenancy completion.
+* 🥇 **Gold Tier:** 3+ on-time monthly rent payments.
+* 💎 **Platinum Tier:** 6+ on-time monthly rent payments (flawless rental record).
+
+---
+
+## 📁 Repository Directory Structure
 
 ```
-+-----------------------------------------------------------------------------------+
-|                                     BONDFLOW                                      |
-+-----------------------------------------------------------------------------------+
-|  1. Condition Non-Repudiation  -->  IPFS + SHA-256 Merkle / Metadata Digest       |
-|  2. Trustless Escrow           -->  Smart Contract holds security deposit in ETH  |
-|  3. Real-Time Oracles          -->  Chainlink Price Feed (USD/ETH) + Automation   |
-|  4. Yield Generation           -->  Locked deposit earns yield in a mock vault    |
-|  5. Decentralized Credit       -->  Soulbound Reputation Badges & Scoring Metric  |
-+-----------------------------------------------------------------------------------+
+BondFlow/
+├── .github/workflows/          # GitHub Actions CI workflow (Build, Fmt, Tests)
+├── abi/                        # Clean exported JSON ABIs for frontend integration
+├── docs/                       # Comprehensive evaluation & presentation documentation
+│   ├── TECHNICAL_REPORT.md     # Full technical specification & threat model
+│   ├── PRESENTATION_DECK.md    # 12-slide course evaluation deck
+│   ├── DEMO_WALKTHROUGH_SCRIPT.md # 3-minute video presentation script
+│   ├── VIVA_DEFENSE_PREP.md    # Evaluator Q&A and defense cheat sheet
+│   ├── SECURITY_AUDIT_REPORT.md# 45-test security audit analysis
+│   └── GAS_OPTIMIZATION_REPORT.md # Struct packing & SSTORE analysis
+├── script/                     # Foundry deployment & simulation runners
+│   ├── DeployBondFlow.s.sol    # Core protocol deployment
+│   ├── DeployCompleteSuite.s.sol # Complete suite deployment & permission wiring
+│   ├── SimulateKeeperUpkeep.s.sol # Chainlink keeper execution runner
+│   └── SimulateOracleMovements.s.sol # Bear/Bull market oracle shift simulator
+├── src/                        # Smart Contracts & Frontend DApp
+│   ├── BondFlow.sol            # Core escrow protocol state machine
+│   ├── TenantReputationNFT.sol # Soulbound reputation badge token (ERC-721)
+│   ├── BondYieldVault.sol      # Escrow yield accumulator (5% APY)
+│   ├── components/             # React DApp components (Landlord, Tenant, Reputation)
+│   ├── App.jsx                 # Main Web3 frontend application shell
+│   └── web3Config.js           # RainbowKit / Wagmi / Viem network configuration
+├── test/                       # 101 Foundry Tests across 7 suites
+│   ├── BondFlow.t.sol          # 27 Core state & lifecycle tests
+│   ├── BondFlowAudit.t.sol     # 45 Security & access control tests
+│   ├── TenantReputationNFT.t.sol # 10 Soulbound token tests
+│   ├── BondYieldVault.t.sol    # 10 Yield accumulator tests
+│   ├── GhostingScenarios.t.sol # 4 Chainlink keeper anti-ghosting tests
+│   ├── OraclePriceSimulations.t.sol # 4 Dynamic oracle shift tests
+│   └── BondFlowSepoliaForkTest.t.sol # 1 Live Sepolia Chainlink price feed test
+├── foundry.toml                # Foundry build, compiler & gas configuration
+├── package.json                # Frontend dependencies (React 19, Wagmi, Vite)
+├── run-local.ps1               # One-click local launch script
+└── vite.config.js              # Vite dev server configuration (Port 3000)
 ```
 
 ---
 
-## 2. Smart Contract Architecture
+## 🚀 Quickstart Guide
 
-The BondFlow protocol consists of three primary smart contracts interacting with Chainlink decentralized oracle infrastructure:
+### Option 1: One-Click Launch (Recommended)
 
-| Contract | Location | Primary Author | Purpose |
-| :--- | :--- | :--- | :--- |
-| **`BondFlow.sol`** | [`src/BondFlow.sol`](file:///src/BondFlow.sol) | Saket | Core escrow protocol, 5-stage state machine, dynamic Chainlink ETH/USD conversion, anti-ghosting time-locks, and arbitration settlement. |
-| **`TenantReputationNFT.sol`** | [`src/TenantReputationNFT.sol`](file:///src/TenantReputationNFT.sol) | Shreyash | Soulbound (non-transferable) ERC-721 token awarding Silver, Gold, and Platinum credit tiers with dynamic on-chain SVG metadata. |
-| **`BondYieldVault.sol`** | [`src/BondYieldVault.sol`](file:///src/BondYieldVault.sol) | Shreyash | Escrow yield accumulation vault simulating a 5.0% APY lending pool with demo yield boosts and principal loss-prevention floors. |
-| **`AggregatorV3Interface.sol`** | [`src/interfaces/AggregatorV3Interface.sol`](file:///src/interfaces/AggregatorV3Interface.sol) | Chainlink / Saket | Interface for Chainlink decentralized price feeds. |
-| **`AutomationCompatibleInterface.sol`** | [`src/interfaces/AutomationCompatibleInterface.sol`](file:///src/interfaces/AutomationCompatibleInterface.sol) | Chainlink / Saket | Interface for Chainlink Automation (`checkUpkeep` & `performUpkeep`). |
-
-### State Machine Lifecycle
-$$\text{Created} \longrightarrow \text{Active} \longrightarrow \text{MoveOutPending} \longrightarrow \begin{cases} \text{Settled} & \text{(Full refund or mutually resolved)} \\ \text{Disputed} & \text{(Landlord claims itemized damage)} \end{cases}$$
+Run the automated launcher in PowerShell:
+```powershell
+.\run-local.ps1
+```
+This script starts the local Anvil node in the background, deploys all 4 smart contracts with pre-configured access permissions, and launches the Web3 frontend DApp at **`http://localhost:3000`**.
 
 ---
 
-## 3. Protocol Key Innovations
+### Option 2: Step-by-Step Manual Launch
 
-1. **Condition Non-Repudiation (SHA-256 Cryptographic Fingerprint):**
-   * Before lease activation, walkthrough video recordings and inventory checklists are hashed in the browser using the Web Crypto API (`crypto.subtle.digest('SHA-256')`).
-   * The 32-byte digest is anchored on-chain for mere pennies, ensuring non-repudiation while heavy media remains off-chain.
-2. **Oracle-Powered Dynamic Escrow:**
-   * Agreements are denominated in stable terms (e.g., $1,500 deposit, $500 monthly rent).
-   * Chainlink ETH/USD price feeds dynamically calculate exact required `msg.value` in wei at transaction execution time.
-3. **Anti-Ghosting Time-Lock (Chainlink Automation):**
-   * Upon tenant move-out, a 7-day dispute window starts (configurable to 120 seconds in demo mode).
-   * If the landlord remains inactive, Chainlink Automation executes `performUpkeep()` to auto-refund 100% of the deposit to the tenant.
-4. **Capital Efficiency (DeFi Yield Vault):**
-   * Escrowed deposits are routed to `BondYieldVault.sol`, generating 5.0% simulated annual interest.
-   * On clean exit, the tenant receives both principal and accrued interest.
-5. **Soulbound On-Chain Credit Scoring:**
-   * On-time rent payments increment the tenant's on-chain fidelity score.
-   * Clean checkouts mint a non-transferable Soulbound Token (SBT) displaying credit metrics, allowing good tenants to negotiate lower deposits on future leases.
+#### Step 1: Start the Local Anvil Node
+```powershell
+anvil
+```
 
----
+#### Step 2: Deploy Contracts to Anvil
+```powershell
+forge script script/DeployCompleteSuite.s.sol --broadcast --rpc-url http://127.0.0.1:8545
+```
 
-## 4. Contract Addresses & Network Deployments
-
-### Ethereum Sepolia Testnet
-* **Chainlink ETH/USD Aggregator:** `0x694AA1769357215DE4FAC081bf1f309aDC325306`
-* **Chainlink Automation Registry:** Configured for `performUpkeep(uint256 leaseId)`
-* **BondFlow Core Protocol:** `0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512`
-* **TenantReputationNFT (SBT):** `0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0`
-* **BondYieldVault:** `0xCf7Ed3AccA5a467e9e704C703E8D87F634fB0Fc9`
-
----
-
-## 5. Local Setup, Compilation & Testing Instructions
-
-### Prerequisites
-* [Foundry](https://book.getfoundry.sh/) (`forge`, `anvil`, `cast`)
-* Node.js v18+ and Git
-
-### Installation
-```bash
-# Clone the repository
-git clone https://github.com/SaketM-18/BondFlow.git
-cd BondFlow
-
-# Initialize submodules (forge-std, openzeppelin-contracts)
-git submodule update --init --recursive
-
-# Install Frontend dependencies
+#### Step 3: Launch Frontend
+```powershell
 npm install
-```
-
-### Build & Format
-```bash
-# Build contracts
-forge build
-
-# Check formatting
-forge fmt --check
-```
-
-### Running the Test Suite (101 Passing Tests)
-```bash
-# Run all 101 tests across 7 test suites
-forge test
-
-# Run tests with detailed traces
-forge test -vvv
-
-# Run individual test suites
-forge test --match-contract BondFlowTest             # 27 Core state & lifecycle tests
-forge test --match-contract BondFlowAuditTest        # 45 Security & access control tests
-forge test --match-contract TenantReputationNFTTest  # 10 Soulbound token tests
-forge test --match-contract BondYieldVaultTest       # 10 Yield accumulator tests
-forge test --match-contract GhostingScenariosTest    # 4 Automated anti-ghosting tests
-forge test --match-contract OraclePriceSimulationsTest # 4 Dynamic oracle price shift tests
-```
-
-### Running Oracle & Deployment Scripts
-```bash
-# Simulate Chainlink ETH price movements ($2,000, $3,500, $4,500)
-forge script script/SimulateOracleMovements.s.sol
-
-# Simulate full protocol suite deployment
-forge script script/DeployCompleteSuite.s.sol
-
-# Simulate Chainlink Keeper upkeep trigger
-forge script script/SimulateKeeperUpkeep.s.sol
-```
-
----
-
-## 6. Frontend DApp (React + Vite + RainbowKit)
-
-The frontend is built with:
-- React 19
-- Vite
-- Tailwind CSS
-- Wagmi & Viem
-- RainbowKit
-
-### Configure Environment
-Create a `.env` file in the project root:
-```env
-VITE_WALLETCONNECT_PROJECT_ID=your_project_id
-```
-
-### Run Frontend Development Server
-```bash
 npm run dev
 ```
+Open **`http://localhost:3000`** in your browser.
 
-### Build Frontend for Production
+---
+
+### 🦊 MetaMask Network Setup
+
+* **Network Name:** `Anvil Local`
+* **RPC URL:** `http://127.0.0.1:8545`
+* **Chain ID:** `31337`
+* **Currency Symbol:** `ETH`
+* **Test Account Private Key (10,000 ETH preloaded):**
+  ```text
+  0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80
+  ```
+
+---
+
+## 🧪 Comprehensive Test Suite (101 / 101 Tests Passing)
+
 ```bash
-npm run build
+# Run all 101 tests
+forge test
+
+# Run with full call traces
+forge test -vvv
+
+# Verify code formatting
+forge fmt --check
+
+# Check compiled contract bytecode sizes
+forge build --sizes
 ```
 
----
-
-## 7. Project Documentation & Deliverables
-
-* [`docs/TECHNICAL_REPORT.md`](file:///docs/TECHNICAL_REPORT.md): Complete Technical Specification, Sequence Diagrams, Threat Model, and Gas Profiling Report.
-* [`docs/PRESENTATION_DECK.md`](file:///docs/PRESENTATION_DECK.md): 12-Slide Evaluation Presentation Deck with FinTech relevance, market problem, and architecture.
-* [`docs/DEMO_WALKTHROUGH_SCRIPT.md`](file:///docs/DEMO_WALKTHROUGH_SCRIPT.md): Step-by-step 3-minute video recording storyboard and demonstration script.
-* [`docs/VIVA_DEFENSE_PREP.md`](file:///docs/VIVA_DEFENSE_PREP.md): Comprehensive Viva defense cheat sheet with evaluator Q&A and technical rationale.
-* [`docs/GAS_OPTIMIZATION_REPORT.md`](file:///docs/GAS_OPTIMIZATION_REPORT.md): Struct packing and SSTORE gas optimization analysis.
-* [`docs/SECURITY_AUDIT_REPORT.md`](file:///docs/SECURITY_AUDIT_REPORT.md): 45-test security defense audit report and Slither verification.
-* [`docs/GIT_WORKFLOW.md`](file:///docs/GIT_WORKFLOW.md): Team branch topology, conventional commit guidelines, and sync checkpoints.
+### Test Suite Summary:
+* ✅ **`BondFlowTest` (27/27 Passing):** Escrow custody, condition hash anchoring, multi-party signing, rent payments, dynamic timeouts, reentrancy guards.
+* ✅ **`BondFlowAuditTest` (45/45 Passing):** Edge-case defenses, access control, zero-address validation, custom error emissions, boundary deadlines, multi-lease isolation.
+* ✅ **`TenantReputationNFTTest` (10/10 Passing):** Soulbound non-transferability, dynamic on-chain SVG metadata generation, credit tier metrics.
+* ✅ **`BondYieldVaultTest` (10/10 Passing):** 5% APY yield compounding, demo yields, principal capital preservation floor.
+* ✅ **`GhostingScenariosTest` (4/4 Passing):** Chainlink automation keeper triggers, manual emergency fallbacks, batch auto-refunds.
+* ✅ **`OraclePriceSimulationsTest` (4/4 Passing):** Price shocks ($2,000 bear market to $4,500 bull market) and dynamic wei calculations.
+* ✅ **`BondFlowSepoliaForkTest` (1/1 Passing):** Live Sepolia Chainlink price feed validation.
 
 ---
 
-## 8. Course Evaluation Rubric Mapping
+## 📑 Evaluation Deliverables & Documentation Hub
 
-| Evaluation Criteria | Weight | Implemented Deliverables | Verified Test Coverage |
+| Document | Path | Description |
+| :--- | :--- | :--- |
+| **Technical Specification & Report** | [`docs/TECHNICAL_REPORT.md`](file:///docs/TECHNICAL_REPORT.md) | Architectural diagrams, sequence flows, threat model, and gas profiling. |
+| **Presentation Deck (12 Slides)** | [`docs/PRESENTATION_DECK.md`](file:///docs/PRESENTATION_DECK.md) | Course evaluation slide deck covering market problem, economics, and architecture. |
+| **Demo Walkthrough Script** | [`docs/DEMO_WALKTHROUGH_SCRIPT.md`](file:///docs/DEMO_WALKTHROUGH_SCRIPT.md) | Storyboard and script for a 3-minute live demonstration. |
+| **Viva Defense Preparation** | [`docs/VIVA_DEFENSE_PREP.md`](file:///docs/VIVA_DEFENSE_PREP.md) | Evaluator Q&A cheat sheet and technical rationale. |
+| **Security Audit Report** | [`docs/SECURITY_AUDIT_REPORT.md`](file:///docs/SECURITY_AUDIT_REPORT.md) | Formal security audit defending rubric criteria, reentrancy, and custom errors. |
+| **Gas Optimization Analysis** | [`docs/GAS_OPTIMIZATION_REPORT.md`](file:///docs/GAS_OPTIMIZATION_REPORT.md) | Tight struct packing, SSTORE reductions, and EVM gas profiling. |
+| **Git Collaboration Workflow** | [`docs/GIT_WORKFLOW.md`](file:///docs/GIT_WORKFLOW.md) | Branch topology, conventional commits, and merge verification checkpoints. |
+
+---
+
+## ⚖️ Academic Rubric Mapping
+
+| Evaluation Criteria | Weight | Implemented Deliverables | Test Coverage |
 | :--- | :---: | :--- | :--- |
 | **Solidity & Blockchain Concepts** | **25%** | Escrow state machine, multi-party signing, gas-packed structs, and Soulbound ERC-721 token. | 101/101 Tests Passing across 7 suites. |
 | **Working Deployment + Oracles** | **25%** | Chainlink ETH/USD Price Feed + Chainlink Automation time-lock keeper on Sepolia. | Live Sepolia Price Feed + `GhostingScenariosTest`. |
 | **Security, Access Control & Errors** | **15%** | OpenZeppelin `ReentrancyGuard`, role guards, custom errors, and audit defense suite. | 45 Audit Defense Tests (`BondFlowAuditTest`). |
 | **FinTech Relevance & Presentation** | **20%** | Yield generation, credit underwriting, 12-slide presentation deck, and backup video script. | `docs/PRESENTATION_DECK.md` & `BondYieldVaultTest`. |
 | **Collaboration, Git & Documentation** | **15%** | Git flow, feature branches, technical report, setup guide, and defense cheat sheet. | Conventional commits & `docs/TECHNICAL_REPORT.md`. |
+
+---
+
+## 📄 License
+This project is licensed under the [MIT License](LICENSE).
