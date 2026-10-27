@@ -89,6 +89,9 @@ cd BondFlow
 
 # Initialize submodules (forge-std, openzeppelin-contracts)
 git submodule update --init --recursive
+
+# Install Frontend dependencies
+npm install
 ```
 
 ### Build & Format
@@ -131,7 +134,34 @@ forge script script/SimulateKeeperUpkeep.s.sol
 
 ---
 
-## 6. Project Documentation & Deliverables
+## 6. Frontend DApp (React + Vite + RainbowKit)
+
+The frontend is built with:
+- React 19
+- Vite
+- Tailwind CSS
+- Wagmi & Viem
+- RainbowKit
+
+### Configure Environment
+Create a `.env` file in the project root:
+```env
+VITE_WALLETCONNECT_PROJECT_ID=your_project_id
+```
+
+### Run Frontend Development Server
+```bash
+npm run dev
+```
+
+### Build Frontend for Production
+```bash
+npm run build
+```
+
+---
+
+## 7. Project Documentation & Deliverables
 
 * [`docs/TECHNICAL_REPORT.md`](file:///docs/TECHNICAL_REPORT.md): Complete Technical Specification, Sequence Diagrams, Threat Model, and Gas Profiling Report.
 * [`docs/PRESENTATION_DECK.md`](file:///docs/PRESENTATION_DECK.md): 12-Slide Evaluation Presentation Deck with FinTech relevance, market problem, and architecture.
@@ -143,7 +173,7 @@ forge script script/SimulateKeeperUpkeep.s.sol
 
 ---
 
-## 7. Course Evaluation Rubric Mapping
+## 8. Course Evaluation Rubric Mapping
 
 | Evaluation Criteria | Weight | Implemented Deliverables | Verified Test Coverage |
 | :--- | :---: | :--- | :--- |
