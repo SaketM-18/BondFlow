@@ -14,3 +14,6 @@ remappings = [
 
 # Gas reporting
 gas_reports = ["BondFlow"]
+
+[lint]
+lint_on_build = false
