@@ -145,12 +145,8 @@ contract TenantReputationNFT is ERC721, Ownable, ITenantReputationNFT {
             tier = ReputationTier.Silver;
         }
 
-        reputationRecords[tokenId] = ReputationData({
-            leaseId: leaseId,
-            onTimePayments: onTimePayments,
-            mintedAt: block.timestamp,
-            tier: tier
-        });
+        reputationRecords[tokenId] =
+            ReputationData({leaseId: leaseId, onTimePayments: onTimePayments, mintedAt: block.timestamp, tier: tier});
 
         _primeBadges[tenant] = true;
         badgeHolders[tokenId] = tenant;
@@ -239,9 +235,7 @@ contract TenantReputationNFT is ERC721, Ownable, ITenantReputationNFT {
             secondaryColor = "#9E9E9E";
         }
 
-        string memory svgBase64 = Base64.encode(
-            bytes(_buildSvg(record, tierName, primaryColor, secondaryColor))
-        );
+        string memory svgBase64 = Base64.encode(bytes(_buildSvg(record, tierName, primaryColor, secondaryColor)));
 
         string memory json = Base64.encode(
             bytes(
@@ -264,29 +258,42 @@ contract TenantReputationNFT is ERC721, Ownable, ITenantReputationNFT {
         return string(abi.encodePacked("data:application/json;base64,", json));
     }
 
-    function _buildSvg(
-        ReputationData memory r,
-        string memory tier,
-        string memory c1,
-        string memory c2
-    ) internal pure returns (string memory) {
+    function _buildSvg(ReputationData memory r, string memory tier, string memory c1, string memory c2)
+        internal
+        pure
+        returns (string memory)
+    {
         return string.concat(
             "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 500' width='100%' height='100%'>",
             "<defs><linearGradient id='bg' x1='0%' y1='0%' x2='100%' y2='100%'>",
             "<stop offset='0%' stop-color='#0f172a'/><stop offset='100%' stop-color='#020617'/></linearGradient>",
             "<linearGradient id='badge' x1='0%' y1='0%' x2='100%' y2='100%'>",
-            "<stop offset='0%' stop-color='", c1, "'/><stop offset='100%' stop-color='", c2, "'/></linearGradient></defs>",
-            "<rect width='400' height='500' rx='24' fill='url(#bg)' stroke='", c1, "' stroke-width='2'/>",
+            "<stop offset='0%' stop-color='",
+            c1,
+            "'/><stop offset='100%' stop-color='",
+            c2,
+            "'/></linearGradient></defs>",
+            "<rect width='400' height='500' rx='24' fill='url(#bg)' stroke='",
+            c1,
+            "' stroke-width='2'/>",
             "<circle cx='200' cy='150' r='70' fill='url(#badge)' opacity='0.2'/>",
             "<circle cx='200' cy='150' r='55' fill='none' stroke='url(#badge)' stroke-width='4'/>",
-            "<text x='200' y='160' font-family='sans-serif' font-size='36' font-weight='bold' fill='", c1, "' text-anchor='middle'>", tier, "</text>",
+            "<text x='200' y='160' font-family='sans-serif' font-size='36' font-weight='bold' fill='",
+            c1,
+            "' text-anchor='middle'>",
+            tier,
+            "</text>",
             "<text x='200' y='270' font-family='sans-serif' font-size='22' font-weight='bold' fill='#f8fafc' text-anchor='middle'>BondFlow Prime Tenant</text>",
             "<text x='200' y='305' font-family='sans-serif' font-size='14' fill='#94a3b8' text-anchor='middle'>Soulbound Credit Credential</text>",
             "<line x1='50' y1='335' x2='350' y2='335' stroke='#334155' stroke-width='1'/>",
             "<text x='70' y='370' font-family='sans-serif' font-size='14' fill='#94a3b8'>Lease ID:</text>",
-            "<text x='330' y='370' font-family='sans-serif' font-size='14' font-weight='bold' fill='#f8fafc' text-anchor='end'>#", r.leaseId.toString(), "</text>",
+            "<text x='330' y='370' font-family='sans-serif' font-size='14' font-weight='bold' fill='#f8fafc' text-anchor='end'>#",
+            r.leaseId.toString(),
+            "</text>",
             "<text x='70' y='405' font-family='sans-serif' font-size='14' fill='#94a3b8'>On-Time Rent:</text>",
-            "<text x='330' y='405' font-family='sans-serif' font-size='14' font-weight='bold' fill='#10b981' text-anchor='end'>", r.onTimePayments.toString(), " Months</text>",
+            "<text x='330' y='405' font-family='sans-serif' font-size='14' font-weight='bold' fill='#10b981' text-anchor='end'>",
+            r.onTimePayments.toString(),
+            " Months</text>",
             "<text x='200' y='465' font-family='sans-serif' font-size='11' fill='#64748b' text-anchor='middle'>Non-Transferable ERC-721 SBT</text>",
             "</svg>"
         );

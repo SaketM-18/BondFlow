@@ -154,7 +154,7 @@ contract BondYieldVaultTest is Test {
         vm.prank(mockBondFlow);
         (uint256 p2, uint256 y2) = vault.withdrawEscrow(2, payable(tenant));
         assertEq(p2, 2 ether);
-        assertEq(y2, 0.10 ether);
+        assertEq(y2, 0.1 ether);
         assertEq(vault.totalPrincipalLocked(), 0);
     }
 }

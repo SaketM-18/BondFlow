@@ -29,17 +29,32 @@ contract SimulateOracleMovements is Script {
 
         // Scenario 2: Severe Market Downturn ($2,000 / ETH)
         _logScenario(
-            bondFlow, oracle, "SCENARIO 2: Crypto Bear Shock (-33.3% Drop to $2,000)", 2000 * 10 ** 8, depositUSD, rentUSD
+            bondFlow,
+            oracle,
+            "SCENARIO 2: Crypto Bear Shock (-33.3% Drop to $2,000)",
+            2000 * 10 ** 8,
+            depositUSD,
+            rentUSD
         );
 
         // Scenario 3: Bullish Expansion ($3,500 / ETH)
         _logScenario(
-            bondFlow, oracle, "SCENARIO 3: DeFi Expansion Rally (+16.7% Gain to $3,500)", 3500 * 10 ** 8, depositUSD, rentUSD
+            bondFlow,
+            oracle,
+            "SCENARIO 3: DeFi Expansion Rally (+16.7% Gain to $3,500)",
+            3500 * 10 ** 8,
+            depositUSD,
+            rentUSD
         );
 
         // Scenario 4: High Euphoria Rally ($4,500 / ETH)
         _logScenario(
-            bondFlow, oracle, "SCENARIO 4: All-Time High Run (+50.0% Gain to $4,500)", 4500 * 10 ** 8, depositUSD, rentUSD
+            bondFlow,
+            oracle,
+            "SCENARIO 4: All-Time High Run (+50.0% Gain to $4,500)",
+            4500 * 10 ** 8,
+            depositUSD,
+            rentUSD
         );
 
         console2.log("===============================================================");
@@ -63,7 +78,9 @@ contract SimulateOracleMovements is Script {
 
         console2.log(">>> %s", title);
         console2.log("    Simulated ETH/USD Price : $%s", uint256(newPrice) / 10 ** 8);
-        console2.log("    Deposit ($1,500 USD)    : %s WEI (~%s ETH)", requiredDepositWei, _formatEth(requiredDepositWei));
+        console2.log(
+            "    Deposit ($1,500 USD)    : %s WEI (~%s ETH)", requiredDepositWei, _formatEth(requiredDepositWei)
+        );
         console2.log("    Rent    ($500 USD)      : %s WEI (~%s ETH)", requiredRentWei, _formatEth(requiredRentWei));
         console2.log("---------------------------------------------------------------");
     }

@@ -19,6 +19,6 @@ export const anvil = defineChain({
 
 export const config = getDefaultConfig({
   appName: 'BondFlow',
-  projectId: import.meta.env.VITE_WALLETCONNECT_PROJECT_ID,
+  projectId: import.meta.env.VITE_WALLETCONNECT_PROJECT_ID || 'c4f79cc821944d9680842e34466bfbd',
   chains: [anvil, sepolia],
 });

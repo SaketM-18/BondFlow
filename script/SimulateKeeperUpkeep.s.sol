@@ -22,7 +22,7 @@ contract SimulateKeeperUpkeep is Script {
             return;
         }
 
-        BondFlow bondFlow = BondFlow(bondFlowAddr);
+        BondFlow bondFlow = BondFlow(payable(bondFlowAddr));
 
         console2.log("Inspecting Chainlink Upkeep status for BondFlow at:", bondFlowAddr);
 
@@ -37,10 +37,8 @@ contract SimulateKeeperUpkeep is Script {
             console2.log(">> UPKEEP TRIGGER DETECTED! Expired Lease ID:", leaseId);
             console2.log(">> Executing performUpkeep...");
 
-            uint256 keeperKey = vm.envOr(
-                "PRIVATE_KEY",
-                uint256(0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80)
-            );
+            uint256 keeperKey =
+                vm.envOr("PRIVATE_KEY", uint256(0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80));
 
             vm.startBroadcast(keeperKey);
             bondFlow.performUpkeep(performData);

@@ -148,7 +148,7 @@ export default function TenantLeaseDashboard() {
       const count = Number(nextId);
       const results = [];
 
-      for (let id = 0; id < count; id += 1) {
+      for (let id = 1; id < count; id += 1) {
         try {
           const lease = await publicClient.readContract({
             address: BONDFLOW_ADDRESS,

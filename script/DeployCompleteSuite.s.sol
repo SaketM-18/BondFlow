@@ -16,15 +16,7 @@ import {MockV3Aggregator} from "../test/mocks/MockV3Aggregator.sol";
 contract DeployCompleteSuite is Script {
     address constant SEPOLIA_CHAINLINK_ETH_USD = 0x694AA1769357215DE4FAC081bf1f309aDC325306;
 
-    function run()
-        external
-        returns (
-            address bondFlowAddr,
-            address nftAddr,
-            address vaultAddr,
-            address oracleAddr
-        )
-    {
+    function run() external returns (address bondFlowAddr, address nftAddr, address vaultAddr, address oracleAddr) {
         uint256 deployerPrivateKey = vm.envOr(
             "PRIVATE_KEY",
             uint256(0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80) // Default Anvil key 0

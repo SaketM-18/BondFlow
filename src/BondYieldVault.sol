@@ -65,9 +65,7 @@ contract BondYieldVault is IBondYieldVault, ReentrancyGuard, Ownable {
     event BondFlowUpdated(address indexed previousBondFlow, address indexed newBondFlow);
     event YieldPoolFunded(address indexed funder, uint256 amount);
     event EscrowDeposited(uint256 indexed leaseId, uint256 principal, uint256 timestamp);
-    event EscrowWithdrawn(
-        uint256 indexed leaseId, address indexed recipient, uint256 principal, uint256 yieldAccrued
-    );
+    event EscrowWithdrawn(uint256 indexed leaseId, address indexed recipient, uint256 principal, uint256 yieldAccrued);
     event YieldParametersUpdated(uint256 newAnnualBps, uint256 newDemoMinimumBps, bool demoMode);
 
     // -------------------------------------------------------------------------
@@ -178,9 +176,7 @@ contract BondYieldVault is IBondYieldVault, ReentrancyGuard, Ownable {
         yieldAccrued = calculateAccruedYield(principal, depositTime);
 
         // Cap yield payout to available vault liquidity above locked principal
-        uint256 availableYieldReserve = address(this).balance >= principal
-            ? address(this).balance - principal
-            : 0;
+        uint256 availableYieldReserve = address(this).balance >= principal ? address(this).balance - principal : 0;
 
         if (yieldAccrued > availableYieldReserve) {
             yieldAccrued = availableYieldReserve;
@@ -205,11 +201,7 @@ contract BondYieldVault is IBondYieldVault, ReentrancyGuard, Ownable {
      * @param principal The deposited ETH amount.
      * @param depositedAt The timestamp when principal was escrowed.
      */
-    function calculateAccruedYield(uint256 principal, uint256 depositedAt)
-        public
-        view
-        returns (uint256 yieldAccrued)
-    {
+    function calculateAccruedYield(uint256 principal, uint256 depositedAt) public view returns (uint256 yieldAccrued) {
         if (principal == 0 || depositedAt >= block.timestamp) {
             return 0;
         }

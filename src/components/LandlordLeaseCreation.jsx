@@ -137,7 +137,7 @@ export default function LandlordLeaseCreation({ onLeaseCreated }) {
       });
 
       const results = [];
-      for (let id = 0; id < Number(nextId); id += 1) {
+      for (let id = 1; id < Number(nextId); id += 1) {
         try {
           const lease = await publicClient.readContract({
             address: BONDFLOW_ADDRESS,
