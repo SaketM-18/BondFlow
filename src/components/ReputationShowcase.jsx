@@ -11,24 +11,75 @@ import { tenantReputationAbi } from '../tenantReputationAbi';
 
 const NFT_ADDRESS = '0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0';
 
+const TIER_CONFIG = {
+  0: {
+    name: 'Silver',
+    color: '#94a3b8',
+    glow: 'rgba(148, 163, 184, 0.25)',
+    border: 'rgba(148, 163, 184, 0.4)',
+    bg: 'linear-gradient(135deg, rgba(148, 163, 184, 0.12), rgba(71, 85, 105, 0.15))',
+    discount: 'Standard Deposit',
+    desc: 'Verified tenant with a clean checkout history.',
+  },
+  1: {
+    name: 'Gold',
+    color: '#fbbf24',
+    glow: 'rgba(251, 191, 36, 0.25)',
+    border: 'rgba(251, 191, 36, 0.4)',
+    bg: 'linear-gradient(135deg, rgba(245, 158, 11, 0.15), rgba(217, 119, 6, 0.15))',
+    discount: '15% Deposit Reduction',
+    desc: 'Trusted renter with 6+ on-time monthly rent payments.',
+  },
+  2: {
+    name: 'Platinum',
+    color: '#38bdf8',
+    glow: 'rgba(56, 189, 248, 0.3)',
+    border: 'rgba(56, 189, 248, 0.45)',
+    bg: 'linear-gradient(135deg, rgba(56, 189, 248, 0.15), rgba(124, 77, 255, 0.18))',
+    discount: 'Fast-Track / Zero Deposit',
+    desc: 'Elite credit profile with 12+ on-time payments. Premier trust tier.',
+  },
+};
+
 /* Reusable card for reputation statistics */
 function StatCard({ label, value, description }) {
   return (
-    <article className="portal-card reputation-stat-card">
-      <span className="small-label">{label}</span>
+    <article className="bf-stat-card" style={{
+      padding: '20px 22px',
+      background: 'var(--bg-elevated)',
+      border: '1px solid var(--border)',
+      borderRadius: 'var(--radius-lg)',
+      display: 'flex',
+      flexDirection: 'column',
+      gap: '8px',
+      transition: 'all var(--transition-base)',
+    }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <span className="small-label" style={{ fontSize: '10px', color: 'var(--text-tertiary)', letterSpacing: '0.8px' }}>
+          {label}
+        </span>
+      </div>
 
-      <h3>{value}</h3>
+      <div style={{
+        fontSize: '24px',
+        fontWeight: 800,
+        color: 'var(--text-primary)',
+        letterSpacing: '-0.5px',
+        fontFamily: 'var(--font-mono)',
+      }}>
+        {value}
+      </div>
 
-      <p>{description}</p>
+      <p style={{ margin: 0, color: 'var(--text-tertiary)', fontSize: '12px', lineHeight: 1.5 }}>
+        {description}
+      </p>
     </article>
   );
 }
 
 export default function ReputationShowcase() {
   const { address, isConnected } = useAccount();
-
   const chainId = useChainId();
-
   const correctNetwork = chainId === anvil.id;
 
   /*
@@ -88,7 +139,7 @@ export default function ReputationShowcase() {
   });
 
   /*
-   * Check whether the connected wallet has a Prime Tenant badge.
+   * Check whether the connected wallet has a Prime Badge.
    */
   const {
     data: hasBadge,
@@ -121,9 +172,6 @@ export default function ReputationShowcase() {
 
   /*
    * Build a list of reads for every minted token.
-   *
-   * Token IDs begin at 1 in TenantReputationNFT.sol.
-   * badgeHolders(tokenId) tells us which wallet owns each badge.
    */
   const badgeHolderContracts = useMemo(() => {
     if (
@@ -165,9 +213,6 @@ export default function ReputationShowcase() {
 
   /*
    * Identify the token ID that belongs to the connected wallet.
-   *
-   * We do not assume that the most recently minted NFT
-   * belongs to the connected tenant.
    */
   const tokenId = useMemo(() => {
     if (!address || !badgeHolderResults) {
@@ -190,7 +235,6 @@ export default function ReputationShowcase() {
   const {
     data: leaseId,
     isLoading: leaseLoading,
-    error: leaseError,
   } = useReadContract({
     ...contractConfig,
     functionName: 'leaseIdOf',
@@ -209,7 +253,6 @@ export default function ReputationShowcase() {
   const {
     data: onTimePayments,
     isLoading: paymentsLoading,
-    error: paymentsError,
   } = useReadContract({
     ...contractConfig,
     functionName: 'onTimePaymentsOf',
@@ -223,29 +266,81 @@ export default function ReputationShowcase() {
   });
 
   /*
-   * Format the connected wallet address for display.
+   * Read the tier from the contract (0 = Silver, 1 = Gold, 2 = Platinum).
    */
+  const {
+    data: rawTier,
+  } = useReadContract({
+    ...contractConfig,
+    functionName: 'getTier',
+    args: [tokenId ?? 0n],
+    query: {
+      enabled:
+        correctNetwork &&
+        tokenId !== undefined &&
+        tokenId > 0n,
+    },
+  });
+
+  /*
+   * Read the dynamic tokenURI containing Base64 JSON and SVG.
+   */
+  const {
+    data: tokenUriData,
+  } = useReadContract({
+    ...contractConfig,
+    functionName: 'tokenURI',
+    args: [tokenId ?? 0n],
+    query: {
+      enabled:
+        correctNetwork &&
+        tokenId !== undefined &&
+        tokenId > 0n,
+    },
+  });
+
+  /*
+   * Parse the token URI base64 payload to retrieve the dynamic on-chain SVG.
+   */
+  const parsedNftData = useMemo(() => {
+    if (!tokenUriData || typeof tokenUriData !== 'string') return null;
+    try {
+      if (tokenUriData.startsWith('data:application/json;base64,')) {
+        const base64Str = tokenUriData.replace('data:application/json;base64,', '');
+        const jsonStr = window.atob(base64Str);
+        return JSON.parse(jsonStr);
+      }
+    } catch (e) {
+      console.error('Failed to parse tokenURI JSON', e);
+    }
+    return null;
+  }, [tokenUriData]);
+
   const shortAddress = address
     ? `${address.slice(0, 8)}...${address.slice(-6)}`
     : 'Not connected';
 
+  const tierIndex = rawTier !== undefined ? Number(rawTier) : 0;
+  const currentTier = TIER_CONFIG[tierIndex] || TIER_CONFIG[0];
+
   /*
-   * Display a clear network error instead of misleading data.
+   * Display a clear network warning when on wrong network
    */
   if (isConnected && !correctNetwork) {
     return (
       <div className="reputation-showcase">
-        <section className="portal-card reputation-message">
-          <div className="reputation-icon">⛓️</div>
-
-          <h3>Switch to Anvil Local</h3>
-
-          <p>
-            The reputation showcase uses your local Anvil blockchain.
-            Switch your connected wallet to Anvil Local, with chain ID 31337.
+        <section className="bf-card" style={{ borderColor: 'var(--warning-muted)', background: 'var(--warning-bg)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginBottom: '12px' }}>
+            <div>
+              <h3 style={{ margin: 0, color: 'var(--warning)', fontSize: '18px' }}>Switch to Anvil Local</h3>
+              <p style={{ margin: '4px 0 0', color: 'var(--text-secondary)', fontSize: '13px' }}>
+                The reputation showcase connects to your local Anvil blockchain node. Switch your connected wallet to Anvil Local (Chain ID: 31337).
+              </p>
+            </div>
+          </div>
+          <p style={{ margin: 0, color: 'var(--text-tertiary)', fontSize: '12px' }}>
+            Current chain ID: <strong>{chainId}</strong>
           </p>
-
-          <p>Current chain ID: {chainId}</p>
         </section>
       </div>
     );
@@ -253,206 +348,408 @@ export default function ReputationShowcase() {
 
   return (
     <div className="reputation-showcase">
-      {/* NFT collection information */}
-      <section className="reputation-panel">
-        <div className="reputation-icon">🏆</div>
+      {/* Hero header panel */}
+      <section className="bf-card" style={{
+        position: 'relative',
+        overflow: 'hidden',
+        border: '1px solid var(--border-accent)',
+        background: 'linear-gradient(135deg, rgba(19, 25, 41, 0.95), rgba(15, 20, 36, 0.98))',
+        boxShadow: 'var(--shadow-glow)',
+      }}>
+        <div style={{
+          position: 'absolute',
+          top: '-60px',
+          right: '-40px',
+          width: '320px',
+          height: '320px',
+          background: 'radial-gradient(circle, rgba(99, 102, 241, 0.15) 0%, transparent 70%)',
+          pointerEvents: 'none',
+        }} />
 
-        <span className="small-label">
-          ON-CHAIN TENANT CREDENTIAL
-        </span>
+        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: '16px' }}>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+              <span className="small-label">SOULBOUND CREDENTIAL PROTOCOL</span>
+              <span style={{
+                fontSize: '10px',
+                padding: '2px 8px',
+                borderRadius: 'var(--radius-full)',
+                background: 'var(--accent-muted)',
+                color: 'var(--accent-hover)',
+                fontWeight: 700,
+              }}>
+                EIP-5192 NON-TRANSFERABLE
+              </span>
+            </div>
 
-        <h3>
-          {nameLoading
-            ? 'Loading collection...'
-            : collectionName || 'BondFlow Prime Tenant'}
-        </h3>
+            <h2 style={{ margin: '6px 0', fontSize: '26px', fontWeight: 800, letterSpacing: '-0.5px' }}>
+              {nameLoading ? 'Loading collection...' : (collectionName || 'BondFlow Prime Tenant')}
+            </h2>
 
-        <p>
-          A soulbound NFT designed to recognize tenants through the
-          BondFlow rental process.
-        </p>
+            <p style={{ margin: '8px 0 0', color: 'var(--text-secondary)', fontSize: '14px', maxWidth: '640px', lineHeight: 1.6 }}>
+              A verifiable on-chain reputation token awarded upon completed lease checkouts with zero damage claims.
+              Anchored with dynamic SVG metadata and immutable rental proofs.
+            </p>
+          </div>
 
-        <div className="reputation-collection-tag">
-          Collection symbol:{' '}
-          {collectionSymbol || (symbolError ? 'Unavailable' : 'BFPT')}
+          <div style={{
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'flex-end',
+            gap: '8px',
+          }}>
+            <div style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '6px 14px',
+              borderRadius: 'var(--radius-full)',
+              background: 'rgba(99, 102, 241, 0.12)',
+              border: '1px solid rgba(99, 102, 241, 0.25)',
+              color: 'var(--accent-hover)',
+              fontSize: '12px',
+              fontWeight: 700,
+            }}>
+              <span>Ticker:</span>
+              <span style={{ fontFamily: 'var(--font-mono)' }}>{collectionSymbol || (symbolError ? 'Unavailable' : 'BFPT')}</span>
+            </div>
+
+            <span style={{ fontSize: '11px', color: 'var(--text-tertiary)', fontFamily: 'var(--font-mono)' }}>
+              {NFT_ADDRESS.slice(0, 10)}...{NFT_ADDRESS.slice(-8)}
+            </span>
+          </div>
         </div>
 
         {nameError && (
-          <p role="alert">
-            Unable to retrieve the NFT collection name.
+          <p role="alert" className="bf-alert bf-alert-warning" style={{ marginTop: '16px' }}>
+            Unable to retrieve collection metadata. Ensure the Anvil node is active.
           </p>
         )}
       </section>
 
-      {/* Wallet connection status */}
+      {/* Wallet connection check */}
       {!isConnected ? (
-        <section className="portal-card reputation-message">
-          <h3>Connect your wallet</h3>
-
-          <p>
-            Connect your wallet using the button at the top of the page
-            to check your Prime Tenant reputation.
+        <section className="bf-card" style={{ textAlign: 'center', padding: '48px 24px' }}>
+          <h3 style={{ margin: '0 0 8px', fontSize: '18px', fontWeight: 700 }}>Connect Wallet to View Reputation</h3>
+          <p style={{ margin: '0 auto', maxWidth: '440px', color: 'var(--text-secondary)', fontSize: '13px', lineHeight: 1.6 }}>
+            Connect your Web3 wallet using the header button to check your Prime Tenant badge, credit tier, and on-time rental payments.
           </p>
         </section>
       ) : (
         <>
-          <section className="portal-card reputation-wallet-card">
-            <span className="small-label">
-              CONNECTED WALLET
-            </span>
-
-            <h3>{shortAddress}</h3>
-
-            <p>
-              Your reputation is checked against this wallet address.
-            </p>
-          </section>
-
-          {/* Prime Tenant badge status */}
+          {/* Reputation status card */}
           {badgeLoading ? (
-            <section className="portal-card reputation-message">
-              <h3>Checking your reputation...</h3>
-
-              <p>
-                Reading your badge status from the blockchain.
+            <section className="bf-card" style={{ padding: '32px', textAlign: 'center' }}>
+              <p className="bf-alert-pending" style={{ margin: 0 }}>
+                Querying on-chain reputation records from smart contract...
               </p>
             </section>
           ) : badgeError ? (
-            <section
-              className="portal-card reputation-message"
-              role="alert"
-            >
-              <h3>Unable to read reputation</h3>
-
-              <p>
-                {badgeError.shortMessage ||
-                  badgeError.message ||
-                  'Check that Anvil is running and the NFT contract is deployed.'}
+            <section className="bf-card" role="alert" style={{ borderColor: 'rgba(244, 63, 94, 0.3)', background: 'var(--danger-bg)' }}>
+              <h3 style={{ color: 'var(--danger)', margin: '0 0 6px', fontSize: '16px' }}>Unable to Read Reputation</h3>
+              <p style={{ color: 'var(--text-secondary)', margin: 0, fontSize: '13px' }}>
+                {badgeError.shortMessage || badgeError.message || 'Check that Anvil is running and the NFT contract is deployed.'}
               </p>
             </section>
           ) : hasBadge ? (
-            <section className="reputation-panel reputation-earned">
-              <div className="reputation-icon">🏆</div>
+            /* Badge verified - render badge preview + on-chain SVG */
+            <section className="bf-card" style={{
+              border: `1px solid ${currentTier.border}`,
+              background: currentTier.bg,
+              boxShadow: `0 0 35px ${currentTier.glow}`,
+              position: 'relative',
+              overflow: 'hidden',
+            }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: '28px', alignItems: 'center' }}>
+                {/* On-chain dynamic badge graphic */}
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+                  {parsedNftData?.image ? (
+                    <div style={{
+                      borderRadius: 'var(--radius-xl)',
+                      overflow: 'hidden',
+                      boxShadow: 'var(--shadow-lg)',
+                      border: `2px solid ${currentTier.color}`,
+                      maxWidth: '340px',
+                      width: '100%',
+                      aspectRatio: '1 / 1',
+                      background: '#0a0e1a',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}>
+                      <img
+                        src={parsedNftData.image}
+                        alt="BondFlow Prime Tenant On-Chain SVG"
+                        style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                      />
+                    </div>
+                  ) : (
+                    /* Fallback badge frame */
+                    <div style={{
+                      width: '100%',
+                      maxWidth: '320px',
+                      aspectRatio: '1 / 1',
+                      borderRadius: 'var(--radius-xl)',
+                      border: `2px solid ${currentTier.color}`,
+                      background: 'radial-gradient(circle at 30% 30%, rgba(30, 41, 59, 0.9), rgba(15, 23, 42, 0.95))',
+                      boxShadow: `0 8px 32px ${currentTier.glow}`,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      padding: '24px',
+                      textAlign: 'center',
+                      position: 'relative',
+                    }}>
+                      <span className="small-label" style={{ color: currentTier.color, fontSize: '11px', letterSpacing: '1px' }}>
+                        BONDFLOW PRIME TENANT
+                      </span>
+                      <h3 style={{ margin: '8px 0', fontSize: '22px', fontWeight: 800, color: '#fff' }}>
+                        {currentTier.name} Tier
+                      </h3>
+                      <div style={{
+                        marginTop: '12px',
+                        padding: '4px 12px',
+                        borderRadius: 'var(--radius-full)',
+                        background: 'rgba(255, 255, 255, 0.08)',
+                        border: '1px solid rgba(255, 255, 255, 0.12)',
+                        fontSize: '11px',
+                        fontFamily: 'var(--font-mono)',
+                        color: 'var(--text-secondary)',
+                      }}>
+                        Token #{tokenId !== undefined ? String(tokenId) : '-'}
+                      </div>
+                    </div>
+                  )}
 
-              <span className="small-label">
-                CREDENTIAL VERIFIED ON-CHAIN
-              </span>
+                  <span style={{ fontSize: '11px', color: 'var(--text-tertiary)', marginTop: '12px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--success)', display: 'inline-block' }} />
+                    Generated 100% On-Chain via Base64 SVG
+                  </span>
+                </div>
 
-              <h2>Prime Tenant Badge Earned!</h2>
+                {/* Badge details column */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <span style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      padding: '5px 12px',
+                      borderRadius: 'var(--radius-full)',
+                      background: 'var(--success-muted)',
+                      border: '1px solid rgba(16, 185, 129, 0.3)',
+                      color: 'var(--success)',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                    }}>
+                      Verified On-Chain
+                    </span>
+                    <span style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      padding: '5px 12px',
+                      borderRadius: 'var(--radius-full)',
+                      background: 'rgba(255, 255, 255, 0.06)',
+                      border: '1px solid var(--border)',
+                      color: currentTier.color,
+                      fontSize: '12px',
+                      fontWeight: 700,
+                    }}>
+                      {currentTier.name} Tier
+                    </span>
+                  </div>
 
-              <p>
-                This wallet has a BondFlow Prime Tenant badge recorded
-                on the blockchain.
-              </p>
+                  <h2 style={{ margin: '4px 0 0', fontSize: '26px', fontWeight: 800, color: 'var(--text-primary)' }}>
+                    Prime Tenant Badge Earned!
+                  </h2>
 
-              <div className="reputation-badge-status">
-                ✓ Badge verified
+                  <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '14px', lineHeight: 1.6 }}>
+                    This wallet holds a non-transferable Soulbound NFT credential certifying an exemplary tenancy track record and zero dispute claims.
+                  </p>
+
+                  <div style={{
+                    padding: '16px',
+                    borderRadius: 'var(--radius-md)',
+                    background: 'var(--bg-elevated)',
+                    border: '1px solid var(--border)',
+                    display: 'grid',
+                    gap: '10px',
+                  }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
+                      <span style={{ color: 'var(--text-tertiary)' }}>Rental Benefit:</span>
+                      <strong style={{ color: 'var(--success)' }}>{currentTier.discount}</strong>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
+                      <span style={{ color: 'var(--text-tertiary)' }}>Associated Lease:</span>
+                      <strong style={{ fontFamily: 'var(--font-mono)' }}>#{leaseId !== undefined ? String(leaseId) : '-'}</strong>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
+                      <span style={{ color: 'var(--text-tertiary)' }}>On-Time Payments Recorded:</span>
+                      <strong style={{ color: 'var(--accent-hover)' }}>{onTimePayments !== undefined ? String(onTimePayments) : '0'}</strong>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
+                      <span style={{ color: 'var(--text-tertiary)' }}>Custodian Wallet:</span>
+                      <strong style={{ fontFamily: 'var(--font-mono)', fontSize: '12px' }}>{shortAddress}</strong>
+                    </div>
+                  </div>
+                </div>
               </div>
             </section>
           ) : (
-            <section className="portal-card reputation-message">
-              <h3>No Prime Tenant badge yet</h3>
-
-              <p>
-                This wallet has not been recorded as a Prime Tenant.
-                The badge can be issued through BondFlow's eligible
-                completed-refund process.
-              </p>
+            /* No badge yet */
+            <section className="bf-card" style={{ padding: '32px' }}>
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '18px', flexWrap: 'wrap' }}>
+                <div style={{ flex: 1, minWidth: '280px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
+                    <span className="small-label">CREDENTIAL STATUS</span>
+                    <span style={{
+                      fontSize: '11px',
+                      color: 'var(--text-tertiary)',
+                      background: 'rgba(148, 163, 184, 0.08)',
+                      padding: '2px 8px',
+                      borderRadius: 'var(--radius-full)',
+                    }}>
+                      Unclaimed
+                    </span>
+                  </div>
+                  <h3 style={{ margin: '0 0 8px', fontSize: '18px', fontWeight: 700 }}>No Prime Tenant Badge Yet</h3>
+                  <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '13px', lineHeight: 1.6 }}>
+                    This wallet does not currently hold a Prime Tenant Soulbound NFT. You can earn this credential by completing a lease agreement on BondFlow and achieving a full deposit refund without damage deductions.
+                  </p>
+                </div>
+              </div>
             </section>
           )}
 
-          {/* Reputation statistics */}
-          <div className="portal-grid reputation-stats-grid">
+          {/* Key metrics grid */}
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
+            gap: '16px',
+            margin: '8px 0',
+          }}>
             <StatCard
-              label="TOTAL BADGES MINTED"
-              value={
-                totalLoading
-                  ? 'Loading...'
-                  : totalError
-                    ? 'Unavailable'
-                    : String(totalMinted ?? 0n)
-              }
-              description="Total reputation NFTs issued by the collection."
+              label="TOTAL BADGES ISSUED"
+              value={totalLoading ? '...' : totalError ? 'N/A' : String(totalMinted ?? 0n)}
+              description="Total Prime Tenant credentials minted across protocol."
             />
-
             <StatCard
-              label="BADGES OWNED"
-              value={
-                balanceLoading
-                  ? 'Loading...'
-                  : balanceError
-                    ? 'Unavailable'
-                    : String(badgeBalance ?? 0n)
-              }
-              description="NFTs currently held by this wallet."
+              label="BADGES IN WALLET"
+              value={balanceLoading ? '...' : balanceError ? 'N/A' : String(badgeBalance ?? 0n)}
+              description="Soulbound NFTs held by your connected address."
             />
-
             <StatCard
-              label="YOUR BADGE TOKEN ID"
-              value={
-                !hasBadge
-                  ? '—'
-                  : tokenId !== undefined
-                    ? String(tokenId)
-                    : holdersLoading
-                      ? 'Loading...'
-                      : holdersError
-                        ? 'Unavailable'
-                        : 'Not found'
-              }
-              description="The actual minted NFT identified for this wallet."
+              label="TOKEN IDENTIFIER"
+              value={!hasBadge ? '-' : tokenId !== undefined ? `#${String(tokenId)}` : holdersLoading ? '...' : 'None'}
+              description="Unique on-chain ERC-721 token index."
             />
-
             <StatCard
-              label="ASSOCIATED LEASE"
-              value={
-                !hasBadge
-                  ? '—'
-                  : leaseError
-                    ? 'Unavailable'
-                    : leaseId !== undefined
-                      ? String(leaseId)
-                      : leaseLoading || tokenId !== undefined
-                        ? 'Loading...'
-                        : holdersLoading
-                          ? 'Loading...'
-                          : 'Not found'
-              }
-              description="Lease ID recorded for your badge."
+              label="SETTLED LEASE"
+              value={!hasBadge ? '-' : leaseId !== undefined ? `#${String(leaseId)}` : leaseLoading ? '...' : 'None'}
+              description="Origin lease ID validated at checkout."
             />
-
             <StatCard
-              label="ON-TIME PAYMENTS AT MINT"
-              value={
-                !hasBadge
-                  ? '—'
-                  : paymentsError
-                    ? 'Unavailable'
-                    : onTimePayments !== undefined
-                      ? String(onTimePayments)
-                      : paymentsLoading || tokenId !== undefined
-                        ? 'Loading...'
-                        : holdersLoading
-                          ? 'Loading...'
-                          : 'Not found'
-              }
-              description="On-time payment count recorded when your badge was minted."
+              label="ON-TIME PAYMENTS"
+              value={!hasBadge ? '-' : onTimePayments !== undefined ? String(onTimePayments) : paymentsLoading ? '...' : '0'}
+              description="Smart contract confirmed monthly payments."
             />
           </div>
 
-          {/* Token lookup errors */}
-          {hasBadge && holdersError && (
-            <section
-              className="portal-card reputation-message"
-              role="alert"
-            >
-              <h3>Unable to locate your badge details</h3>
-
-              <p>
-                Your badge status was read successfully, but the token
-                ownership lookup failed. Check your Anvil connection.
+          {/* On-Chain Credit Tier Matrix */}
+          <section className="bf-card" style={{ marginTop: '12px' }}>
+            <div style={{ marginBottom: '20px' }}>
+              <span className="small-label">CREDIT UNDERWRITING</span>
+              <h3 style={{ margin: '6px 0 0', fontSize: '18px', fontWeight: 700 }}>
+                On-Chain Reputation Tiers
+              </h3>
+              <p style={{ margin: '6px 0 0', color: 'var(--text-secondary)', fontSize: '13px' }}>
+                Landlords query prospective tenant badges to offer lower security deposits and accelerated lease approval.
               </p>
-            </section>
+            </div>
+
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))',
+              gap: '16px',
+            }}>
+              {Object.entries(TIER_CONFIG).map(([key, tier]) => {
+                const isActive = hasBadge && tierIndex === Number(key);
+                return (
+                  <div
+                    key={key}
+                    style={{
+                      padding: '20px',
+                      borderRadius: 'var(--radius-lg)',
+                      background: 'var(--bg-elevated)',
+                      border: isActive ? `2px solid ${tier.color}` : '1px solid var(--border)',
+                      boxShadow: isActive ? `0 0 20px ${tier.glow}` : 'none',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '10px',
+                      position: 'relative',
+                    }}
+                  >
+                    {isActive && (
+                      <span style={{
+                        position: 'absolute',
+                        top: '12px',
+                        right: '12px',
+                        fontSize: '10px',
+                        fontWeight: 700,
+                        padding: '2px 8px',
+                        borderRadius: 'var(--radius-full)',
+                        background: 'var(--success-muted)',
+                        color: 'var(--success)',
+                        border: '1px solid rgba(16, 185, 129, 0.3)',
+                      }}>
+                        Current Tier
+                      </span>
+                    )}
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <div>
+                        <h4 style={{ margin: 0, fontSize: '16px', fontWeight: 700, color: tier.color }}>
+                          {tier.name}
+                        </h4>
+                        <small style={{ color: 'var(--text-tertiary)', fontSize: '11px' }}>
+                          {key === '0' ? '0-5 Payments' : key === '1' ? '6-11 Payments' : '12+ Payments'}
+                        </small>
+                      </div>
+                    </div>
+
+                    <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '12px', lineHeight: 1.6 }}>
+                      {tier.desc}
+                    </p>
+
+                    <div style={{
+                      marginTop: 'auto',
+                      padding: '8px 12px',
+                      borderRadius: 'var(--radius-sm)',
+                      background: 'rgba(255, 255, 255, 0.04)',
+                      border: '1px solid var(--border-subtle)',
+                      fontSize: '11px',
+                      fontWeight: 600,
+                      color: 'var(--text-primary)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                    }}>
+                      <span>Benefit:</span>
+                      <span style={{ color: 'var(--accent-hover)' }}>{tier.discount}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Lookup status messages */}
+          {hasBadge && holdersError && (
+            <p role="alert" className="bf-alert bf-alert-warning" style={{ marginTop: '12px' }}>
+              Badge status was confirmed, but individual token index matching failed. Check RPC connection.
+            </p>
           )}
 
           {hasBadge &&
@@ -460,24 +757,26 @@ export default function ReputationShowcase() {
             !holdersError &&
             badgeHolderResults &&
             tokenId === undefined && (
-              <section className="portal-card reputation-message">
-                <h3>Badge details could not be matched</h3>
-
-                <p>
-                  The contract reports that this wallet has a Prime
-                  Tenant badge, but its token ID could not be found
-                  among the minted token records.
-                </p>
-              </section>
+              <p role="alert" className="bf-alert bf-alert-info" style={{ marginTop: '12px' }}>
+                The contract indicates this wallet holds a badge, but its token index has not yet synchronized.
+              </p>
             )}
         </>
       )}
 
-      {/* Data accuracy note */}
-      <p className="reputation-disclaimer">
-        Reputation details are read from the local blockchain.
-        The on-time payment count reflects the value recorded when
-        the badge was minted; it may not include later payments.
+      {/* Protocol footnote disclaimer */}
+      <p style={{
+        margin: '12px 0 0',
+        padding: '14px 18px',
+        borderLeft: '3px solid var(--accent)',
+        borderRadius: '0 var(--radius-md) var(--radius-md) 0',
+        background: 'var(--bg-elevated)',
+        color: 'var(--text-tertiary)',
+        fontSize: '12px',
+        lineHeight: 1.6,
+      }}>
+        Reputation credentials are read directly from the BondFlow smart contract on Anvil.
+        Payment metrics are sealed at checkout time; future leases will append to your portable on-chain credit history.
       </p>
     </div>
   );
