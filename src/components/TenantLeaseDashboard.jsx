@@ -18,28 +18,23 @@ const TENANT_REPUTATION_NFT_ABI = [
     type: "function",
     name: "hasPrimeBadge",
     stateMutability: "view",
-    inputs: [
-      {
-        name: "tenant",
-        type: "address",
-      },
-    ],
-    outputs: [
-      {
-        name: "",
-        type: "bool",
-      },
-    ],
+    inputs: [{ name: "tenant", type: "address" }],
+    outputs: [{ name: "", type: "bool" }],
   },
 ];
 
-const STATUS_CONFIG = {
-  0: { label: "Pending Your Approval & Deposit", badgeClass: "bf-badge-pending", desc: "Review lease terms and lock deposit to activate." },
-  1: { label: "Active & Protected", badgeClass: "bf-badge-active", desc: "Lease active. Monthly rent payments recorded on-chain." },
-  2: { label: "Move-Out in Progress", badgeClass: "bf-badge-pending", desc: "7-day auto-refund countdown is active." },
-  3: { label: "Completed & Refunded", badgeClass: "bf-badge-settled", desc: "Security deposit released back to your wallet." },
-  4: { label: "Dispute Under Review", badgeClass: "bf-badge-disputed", desc: "Claim submitted with photographic evidence." },
-};
+async function sha256File(file) {
+  if (!globalThis.crypto?.subtle) {
+    throw new Error(
+      "Web Crypto is unavailable. Use a secure context such as localhost or HTTPS."
+    );
+  }
+  const fileBytes = await file.arrayBuffer();
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", fileBytes);
+  return Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
 
 function formatUSD(value) {
   return `$${Number(formatUnits(value, 8)).toLocaleString("en-US", {
@@ -52,27 +47,7 @@ function shortenAddress(value) {
   return `${value.slice(0, 6)}...${value.slice(-4)}`;
 }
 
-function formatCountdown(deadline, now) {
-  const current = now ?? Math.floor(Date.now() / 1000);
-  const remaining = deadline - current;
-
-  if (deadline <= 0) {
-    return "Move-out has not been initiated.";
-  }
-
-  if (remaining <= 0) {
-    return "Refund deadline reached - funds ready for automated release!";
-  }
-
-  const days = Math.floor(remaining / 86400);
-  const hours = Math.floor((remaining % 86400) / 3600);
-  const minutes = Math.floor((remaining % 3600) / 60);
-  const seconds = remaining % 60;
-
-  return `${days}d ${hours}h ${minutes}m ${seconds}s remaining`;
-}
-
-export default function TenantLeaseDashboard() {
+export default function TenantLeaseDashboard({ onViewPassport }) {
   const { address, isConnected } = useAccount();
   const chainId = useChainId();
   const publicClient = usePublicClient({ chainId: BONDFLOW_CHAIN_ID });
@@ -80,17 +55,18 @@ export default function TenantLeaseDashboard() {
 
   const [leases, setLeases] = useState([]);
   const [hasPrimeBadge, setHasPrimeBadge] = useState(false);
-  const [badgeLoading, setBadgeLoading] = useState(false);
-  const [badgeError, setBadgeError] = useState("");
   const [currentTime, setCurrentTime] = useState(() => Math.floor(Date.now() / 1000));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busyLeaseId, setBusyLeaseId] = useState(null);
   const [toast, setToast] = useState(null);
-  const [expandedLeaseId, setExpandedLeaseId] = useState(null);
 
-  function showToast(type, message, duration = 5000) {
+  // Video match tool states per lease: { [leaseId]: { open, hash, status, fileName } }
+  const [verifyTool, setVerifyTool] = useState({});
+  const [rentPaidFeedback, setRentPaidFeedback] = useState({});
+
+  function showToast(type, message, duration = 6000) {
     setToast({ type, message });
     if (duration > 0) {
       window.setTimeout(() => setToast(null), duration);
@@ -101,9 +77,7 @@ export default function TenantLeaseDashboard() {
   const loadLeases = useCallback(async () => {
     if (!isConnected || !address) {
       setLeases([]);
-      setError("");
       setLoading(false);
-      setHasPrimeBadge(false);
       return;
     }
 
@@ -113,10 +87,7 @@ export default function TenantLeaseDashboard() {
       return;
     }
 
-    if (!publicClient) {
-      setError("Blockchain client unavailable.");
-      return;
-    }
+    if (!publicClient) return;
 
     setLoading(true);
     setError("");
@@ -151,9 +122,11 @@ export default function TenantLeaseDashboard() {
               depositWeiLocked: lease.depositWeiLocked,
               nextRentDueDate: Number(lease.nextRentDueDate),
               totalRentPaymentsCount: Number(lease.totalRentPaymentsCount),
+              onTimeRentPaymentsCount: Number(lease.onTimeRentPaymentsCount || 0),
               conditionHash: lease.conditionHash,
               moveOutInitiatedAt: Number(lease.moveOutInitiatedAt),
               disputeDeadline: Number(lease.disputeDeadline),
+              claimedDeductionWei: lease.claimedDeductionWei,
             });
           }
         } catch (readError) {
@@ -164,21 +137,19 @@ export default function TenantLeaseDashboard() {
       setLeases(results);
     } catch (readError) {
       console.error("Could not load leases:", readError);
-      setError("Could not load leases. Check that local blockchain is active.");
+      setError("Could not load leases. Ensure local blockchain node is running.");
     } finally {
       setLoading(false);
     }
   }, [address, chainId, isConnected, publicClient]);
 
-  // Load Prime Tenant Badge
+  // Load Prime Badge
   const loadPrimeBadge = useCallback(async () => {
     if (!isConnected || !address || chainId !== BONDFLOW_CHAIN_ID || !publicClient) {
       setHasPrimeBadge(false);
       return;
     }
 
-    setBadgeLoading(true);
-    setBadgeError("");
     try {
       const result = await publicClient.readContract({
         address: TENANT_REPUTATION_NFT_ADDRESS,
@@ -189,8 +160,6 @@ export default function TenantLeaseDashboard() {
       setHasPrimeBadge(Boolean(result));
     } catch {
       setHasPrimeBadge(false);
-    } finally {
-      setBadgeLoading(false);
     }
   }, [address, chainId, isConnected, publicClient]);
 
@@ -209,7 +178,7 @@ export default function TenantLeaseDashboard() {
     return () => window.clearInterval(timer);
   }, []);
 
-  // Sign and Deposit Security Deposit
+  // Card 1: Sign Lease and Lock Escrow
   async function handleSignAndDeposit(lease) {
     setError("");
     setNotice("");
@@ -229,7 +198,7 @@ export default function TenantLeaseDashboard() {
       });
 
       setNotice("Submitting deposit to smart contract escrow...");
-      showToast("pending", "Confirm the security deposit in your wallet.", 0);
+      showToast("pending", "Confirm the security deposit transaction in your wallet.", 0);
 
       const hash = await writeContractAsync({
         address: BONDFLOW_ADDRESS,
@@ -240,16 +209,13 @@ export default function TenantLeaseDashboard() {
         chainId: BONDFLOW_CHAIN_ID,
       });
 
-      setNotice(`Submitted (${hash.slice(0, 10)}...). Waiting for confirmation...`);
-      showToast("pending", `Broadcast: ${hash.slice(0, 10)}...`, 0);
-
       const receipt = await publicClient.waitForTransactionReceipt({ hash });
       if (receipt.status !== "success") {
-        throw new Error("Transaction reverted.");
+        throw new Error("Transaction reverted on-chain.");
       }
 
-      setNotice(`Lease #${lease.id} activated! Your deposit is locked safely and now earning 5% APY.`);
-      showToast("success", `Lease #${lease.id} activated with price protection.`);
+      setNotice(`Lease #${lease.id} activated. Deposit locked into the 5% APY yield vault.`);
+      showToast("success", `Lease #${lease.id} signed and deposit locked in yield vault.`);
       await loadLeases();
     } catch (err) {
       console.error("Sign & Deposit error:", err);
@@ -261,7 +227,7 @@ export default function TenantLeaseDashboard() {
     }
   }
 
-  // Pay Monthly Rent
+  // Card 2: Pay Monthly Rent
   async function handlePayRent(lease) {
     setError("");
     setNotice("");
@@ -287,16 +253,18 @@ export default function TenantLeaseDashboard() {
         chainId: BONDFLOW_CHAIN_ID,
       });
 
-      setNotice(`Submitted (${hash.slice(0, 10)}...). Awaiting confirmation...`);
-      showToast("pending", `Broadcast: ${hash.slice(0, 10)}...`, 0);
-
       const receipt = await publicClient.waitForTransactionReceipt({ hash });
       if (receipt.status !== "success") {
         throw new Error("Payment transaction reverted.");
       }
 
-      setNotice(`Monthly rent paid for Lease #${lease.id}! Recorded on your Renter Passport.`);
-      showToast("success", `Monthly rent paid successfully.`);
+      setRentPaidFeedback((prev) => ({
+        ...prev,
+        [lease.id]: true,
+      }));
+
+      setNotice(`Monthly rent paid for Lease #${lease.id}. Recorded on-chain.`);
+      showToast("success", "Payment Recorded On-Time: Credit streak updated.");
       await loadLeases();
     } catch (err) {
       console.error("Rent payment failed:", err);
@@ -308,14 +276,14 @@ export default function TenantLeaseDashboard() {
     }
   }
 
-  // Initiate Move-Out
+  // Card 3: Initiate Move-Out
   async function handleInitiateMoveOut(leaseId) {
     setError("");
     setNotice("");
 
     setBusyLeaseId(leaseId);
     try {
-      setNotice("Starting 7-day automated move-out refund timer...");
+      setNotice("Initiating move-out dispute countdown...");
       showToast("pending", "Confirm move-out in your wallet.", 0);
 
       const hash = await writeContractAsync({
@@ -326,16 +294,13 @@ export default function TenantLeaseDashboard() {
         chainId: BONDFLOW_CHAIN_ID,
       });
 
-      setNotice(`Move-out initiated (${hash.slice(0, 10)}...). Awaiting confirmation...`);
-      showToast("pending", `Broadcast: ${hash.slice(0, 10)}...`, 0);
-
       const receipt = await publicClient.waitForTransactionReceipt({ hash });
       if (receipt.status !== "success") {
         throw new Error("Move-out initiation failed.");
       }
 
-      setNotice(`Move-out active for Lease #${leaseId}. 7-day refund timer is now ticking!`);
-      showToast("success", `7-day auto-refund countdown started.`);
+      setNotice(`Move-out active for Lease #${leaseId}. Anti-ghosting timer running.`);
+      showToast("success", "Move-out initiated. Anti-ghosting countdown active.");
       await loadLeases();
     } catch (err) {
       console.error("Initiate move-out failed:", err);
@@ -347,30 +312,151 @@ export default function TenantLeaseDashboard() {
     }
   }
 
+  // Card 3: Execute Dispute Timeout Refund
+  async function handleAutoRefund(leaseId) {
+    setError("");
+    setNotice("");
+
+    setBusyLeaseId(leaseId);
+    try {
+      setNotice("Executing automated keeper refund...");
+      showToast("pending", "Confirm refund release in your wallet.", 0);
+
+      const hash = await writeContractAsync({
+        address: BONDFLOW_ADDRESS,
+        abi: bondFlowAbi,
+        functionName: "executeDisputeTimeoutRefund",
+        args: [BigInt(leaseId)],
+        chainId: BONDFLOW_CHAIN_ID,
+      });
+
+      const receipt = await publicClient.waitForTransactionReceipt({ hash });
+      if (receipt.status !== "success") {
+        throw new Error("Auto-refund transaction reverted.");
+      }
+
+      setNotice(`Security deposit plus accrued interest disbursed back to your wallet.`);
+      showToast("success", "Deposit auto-released via smart contract keeper.");
+      await loadLeases();
+      await loadPrimeBadge();
+    } catch (err) {
+      console.error("Auto refund failed:", err);
+      const msg = err.shortMessage || err.message || "Auto-refund execution failed.";
+      setError(msg);
+      showToast("error", msg);
+    } finally {
+      setBusyLeaseId(null);
+    }
+  }
+
+  // Video Match Tool
+  async function handleVerifyFile(leaseId, file, targetHash) {
+    if (!file) return;
+    try {
+      setVerifyTool((prev) => ({
+        ...prev,
+        [leaseId]: { ...prev[leaseId], status: "hashing", fileName: file.name },
+      }));
+
+      const computed = await sha256File(file);
+      const fullComputed = `0x${computed}`.toLowerCase();
+      const isMatch = fullComputed === targetHash.toLowerCase();
+
+      setVerifyTool((prev) => ({
+        ...prev,
+        [leaseId]: {
+          ...prev[leaseId],
+          status: isMatch ? "matched" : "mismatched",
+          computedHash: `0x${computed}`,
+          fileName: file.name,
+        },
+      }));
+    } catch (err) {
+      setVerifyTool((prev) => ({
+        ...prev,
+        [leaseId]: { ...prev[leaseId], status: "error", errorMsg: err.message },
+      }));
+    }
+  }
+
+  const handleTestDemoFile = (leaseId, targetHash) => {
+    const demoContent = `BONDFLOW MOVE-IN CONDITION INSPECTION CERTIFICATE
+Property: Apartment 4B, Grand Horizon Residency
+Landlord: 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
+Date: 2026-11-03T00:00:00.000Z
+Checklist:
+- Walls: Fresh paint, zero scratches or nail holes.
+- Hardwood flooring: Pristine, zero water damage.
+- Kitchen: Stove, refrigerator, and dishwasher fully functional.
+- Bathrooms: Zero pipe leakage, tiles intact.
+Tamper-proof client-side SHA-256 seal anchored to EVM smart contract.`;
+
+    const blob = new Blob([demoContent], { type: "text/plain" });
+    const file = new File([blob], "Apt-4B-MoveIn-Walkthrough.mp4", {
+      type: "video/mp4",
+    });
+    handleVerifyFile(leaseId, file, targetHash);
+  };
+
   if (!isConnected) {
     return (
       <section className="bf-card" style={{ textAlign: "center", padding: "48px 24px" }}>
-        <h3 style={{ fontSize: "20px", color: "#ffffff", margin: "0 0 8px" }}>Connect Your Renter Wallet</h3>
+        <h3 style={{ fontSize: "20px", color: "#ffffff", margin: "0 0 8px" }}>
+          Connect Renter Wallet
+        </h3>
         <p style={{ color: "var(--text-secondary)", maxWidth: "460px", margin: "0 auto" }}>
-          Connect the wallet address provided to your landlord to see your rental agreements, sign with price protections, and track your refunds.
+          Connect the wallet assigned by your landlord to inspect agreements, lock escrow with oracle pricing, pay rent, and claim refunds.
         </p>
       </section>
     );
   }
 
   return (
-    <section>
-      {/* Toast Notification */}
+    <div>
+      {/* Toast */}
       {toast && (
         <div className={`bf-toast bf-toast-${toast.type}`}>
-          <span>{toast.type.toUpperCase()}</span>
+          <span style={{ fontWeight: 700 }}>{toast.type.toUpperCase()}:</span>
           <span>{toast.message}</span>
-          <button type="button" onClick={() => setToast(null)} className="bf-toast-dismiss">Close</button>
+          <button type="button" onClick={() => setToast(null)} className="bf-toast-dismiss">
+            Close
+          </button>
         </div>
       )}
 
-      {/* Renter Credit Passport Summary Banner */}
-      <div className="passport-preview-card" style={{ marginBottom: "32px" }}>
+      {/* Top Action Row */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px", marginBottom: "20px" }}>
+        <div>
+          <span className="small-label">RENTER PORTAL</span>
+          <h2 style={{ fontSize: "24px", margin: "4px 0 0", color: "#ffffff" }}>
+            Rental Agreements
+          </h2>
+        </div>
+
+        <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+          <button
+            type="button"
+            className="bf-btn-outline"
+            onClick={loadLeases}
+            disabled={loading}
+          >
+            {loading ? "Refreshing..." : "Refresh"}
+          </button>
+
+          {onViewPassport && (
+            <button
+              type="button"
+              className="tempo-btn-primary"
+              onClick={onViewPassport}
+            >
+              <span>View Credit Passport</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Renter Status Summary */}
+      <div className="passport-preview-card" style={{ marginBottom: "28px" }}>
         <div className="passport-badge-header">
           <span className="passport-tier-pill">
             {hasPrimeBadge ? "Prime Tier Verified" : "Silver Renter Profile"}
@@ -380,83 +466,91 @@ export default function TenantLeaseDashboard() {
           </span>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "16px" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "16px", marginTop: "12px" }}>
           <div>
-            <h3 style={{ margin: "0 0 4px", fontSize: "20px", color: "#ffffff" }}>
-              {hasPrimeBadge ? "Prime Renter Status Active" : "Standard Renter Passport"}
+            <h3 style={{ margin: "0 0 4px", fontSize: "18px", color: "#ffffff" }}>
+              {hasPrimeBadge ? "Soulbound Prime Tenant Badge Minted" : "On-Chain Credit Profile Active"}
             </h3>
             <p style={{ margin: 0, fontSize: "13px", color: "var(--text-secondary)" }}>
               {hasPrimeBadge
-                ? "You have earned verified on-chain credit. Eligible for 15% deposit reduction on future leases."
+                ? "Your non-transferable token verifies your clean checkout record and qualifies you for deposit reductions."
                 : "Paying monthly rent on-chain records credit receipts and advances your tier."}
             </p>
           </div>
 
-          <button
-            type="button"
-            className="bf-btn-outline"
-            onClick={loadLeases}
-            disabled={loading}
-          >
-            {loading ? "Refreshing..." : "Refresh Leases"}
-          </button>
+          {onViewPassport && (
+            <button
+              type="button"
+              className="bf-btn-outline"
+              onClick={onViewPassport}
+            >
+              Inspect Credit Badge
+            </button>
+          )}
         </div>
       </div>
 
       {/* Alerts */}
       {error && <p className="bf-alert bf-alert-error">{error}</p>}
       {notice && <p className="bf-alert bf-alert-success">{notice}</p>}
-
-      {loading && <p className="bf-alert bf-alert-pending">Fetching your leases from smart contract...</p>}
+      {loading && <p className="bf-alert bf-alert-pending">Querying smart contract for leases...</p>}
 
       {!loading && !error && leases.length === 0 && (
         <div className="bf-card" style={{ textAlign: "center", padding: "40px 24px" }}>
-          <h3 style={{ color: "#ffffff", fontSize: "18px", margin: "0 0 6px" }}>No Leases Found</h3>
-          <p style={{ color: "var(--text-secondary)", fontSize: "13.5px", maxWidth: "480px", margin: "0 auto" }}>
-            No rental agreements were found for wallet <code>{shortenAddress(address)}</code>.
-            Ensure your property owner entered this exact address when creating the lease.
+          <h3 style={{ color: "#ffffff", fontSize: "18px", margin: "0 0 6px" }}>No Agreements Found</h3>
+          <p style={{ color: "var(--text-secondary)", fontSize: "13.5px", maxWidth: "520px", margin: "0 auto" }}>
+            No agreements match wallet {shortenAddress(address)}.
+            Ensure the landlord assigned this exact address during lease creation.
           </p>
         </div>
       )}
 
-      {/* LEASE CARDS */}
-      <div className="bf-lease-list">
+      {/* Agreement Cards */}
+      <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
         {leases.map((lease) => {
-          const statusInfo = STATUS_CONFIG[lease.status] || STATUS_CONFIG[0];
-          const isExpanded = expandedLeaseId === lease.id;
+          const isPending = lease.status === 0;
+          const isActive = lease.status === 1;
+          const isMoveOut = lease.status === 2;
+          const isSettled = lease.status === 3;
+          const isDisputed = lease.status === 4;
+
+          const toolState = verifyTool[lease.id] || { open: false, status: "idle" };
+          const remainingSeconds = lease.disputeDeadline > 0 ? lease.disputeDeadline - currentTime : 0;
+          const isExpired = remainingSeconds <= 0 && isMoveOut;
 
           return (
             <article key={lease.id} className="bf-lease-card">
-              {/* Card Header */}
+              {/* Header */}
               <div className="bf-lease-header">
                 <div>
-                  <h4 className="bf-lease-title">Agreement #{lease.id}</h4>
-                  <p style={{ margin: "2px 0 0", fontSize: "12px", color: "var(--text-tertiary)" }}>
-                    Owner: {shortenAddress(lease.landlord)}
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                    <h3 className="bf-lease-title" style={{ fontSize: "20px" }}>
+                      Agreement #{lease.id}
+                    </h3>
+                    <span className="small-label" style={{ fontFamily: "var(--font-mono)" }}>
+                      Landlord: {shortenAddress(lease.landlord)}
+                    </span>
+                  </div>
+                  <p style={{ margin: "4px 0 0", fontSize: "13px", color: "var(--text-secondary)" }}>
+                    {isPending && "Awaiting signature and deposit lock."}
+                    {isActive && "Active lease. Funds locked in 5% APY yield vault."}
+                    {isMoveOut && "Move-out initiated. Anti-ghosting timer running."}
+                    {isSettled && "Settled. Principal plus yield returned to wallet."}
+                    {isDisputed && "Dispute under review."}
                   </p>
                 </div>
-                <span className={`bf-status-badge ${statusInfo.badgeClass}`}>
-                  {statusInfo.label}
-                </span>
+
+                <div>
+                  {isPending && <span className="bf-status-badge bf-badge-pending">Pending Approval</span>}
+                  {isActive && <span className="bf-status-badge bf-badge-active">Active</span>}
+                  {isMoveOut && <span className="bf-status-badge bf-badge-pending">Move-Out In Progress</span>}
+                  {isSettled && <span className="bf-status-badge bf-badge-settled">Completed</span>}
+                  {isDisputed && <span className="bf-status-badge bf-badge-disputed">Disputed</span>}
+                </div>
               </div>
 
-              {/* 7-Day Auto Refund Countdown Banner (Visible when Move-Out Active) */}
-              {lease.status === 2 && lease.disputeDeadline > 0 && (
-                <div className="bf-countdown">
-                  <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                    <h4>7-Day Auto-Refund Guarantee</h4>
-                  </div>
-                  <p className="bf-countdown-value">
-                    {formatCountdown(lease.disputeDeadline, currentTime)}
-                  </p>
-                  <p className="bf-countdown-detail">
-                    If the property owner does not submit a verified repair claim before the timer expires, 100% of your deposit automatically returns to your wallet.
-                  </p>
-                </div>
-              )}
-
-              {/* Scannable Financial Metrics Row */}
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "12px", margin: "16px 0" }}>
+              {/* Financial Metrics */}
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "12px", margin: "16px 0" }}>
                 <div className="guarantee-pillar">
                   <div className="guarantee-pillar-top">Monthly Rent</div>
                   <div className="guarantee-pillar-val">{formatUSD(lease.rentUSD)}</div>
@@ -468,98 +562,284 @@ export default function TenantLeaseDashboard() {
                 </div>
 
                 <div className="guarantee-pillar">
+                  <div className="guarantee-pillar-top">Escrow Balance</div>
+                  <div className="guarantee-pillar-val" style={{ color: "var(--success)" }}>
+                    {lease.depositWeiLocked > 0n ? `${formatEther(lease.depositWeiLocked)} ETH (5% APY)` : "Awaiting Deposit"}
+                  </div>
+                </div>
+
+                <div className="guarantee-pillar">
                   <div className="guarantee-pillar-top">On-Time Payments</div>
-                  <div className="guarantee-pillar-val">{lease.totalRentPaymentsCount} Recorded</div>
+                  <div className="guarantee-pillar-val">
+                    {lease.totalRentPaymentsCount}
+                  </div>
                 </div>
               </div>
 
-              {/* Action Bar based on Status */}
-              <div className="bf-lease-actions">
-                {/* Status 0: Sign and Deposit */}
-                {lease.status === 0 && (
-                  <button
-                    type="button"
-                    className="bf-btn-primary bf-btn-inline"
-                    disabled={busyLeaseId !== null}
-                    onClick={() => handleSignAndDeposit(lease)}
-                  >
-                    <span>{busyLeaseId === lease.id ? "Locking Deposit in Escrow..." : "Sign & Lock Security Deposit"}</span>
-                  </button>
-                )}
+              {/* PENDING: SIGN & DEPOSIT + VIDEO MATCH */}
+              {isPending && (
+                <div style={{
+                  background: "var(--tempo-surface)",
+                  border: "1px solid var(--border)",
+                  borderRadius: "var(--radius-md)",
+                  padding: "18px",
+                  marginTop: "16px",
+                }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                    <span className="small-label">CONDITION HASH ANCHOR</span>
+                    <span className="footer-mono-link">EVM bytes32</span>
+                  </div>
 
-                {/* Status 1: Active Lease Controls */}
-                {lease.status === 1 && (
-                  <>
+                  <div style={{
+                    fontFamily: "var(--font-mono)",
+                    fontSize: "12px",
+                    color: "#ffffff",
+                    background: "var(--tempo-black)",
+                    padding: "8px 12px",
+                    borderRadius: "var(--radius-sm)",
+                    border: "1px solid var(--border-hairline)",
+                    wordBreak: "break-all",
+                  }}>
+                    {lease.conditionHash}
+                  </div>
+
+                  {/* Verification Toggle */}
+                  <div style={{ marginTop: "14px" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
+                      <button
+                        type="button"
+                        className="bf-btn-outline"
+                        style={{ fontSize: "12px" }}
+                        onClick={() =>
+                          setVerifyTool((prev) => ({
+                            ...prev,
+                            [lease.id]: { ...prev[lease.id], open: !toolState.open },
+                          }))
+                        }
+                      >
+                        {toolState.open ? "Hide Verification Tool" : "Verify Walkthrough Match"}
+                      </button>
+
+                      <span className="footer-mono-link">
+                        Client-side SHA-256 validation
+                      </span>
+                    </div>
+
+                    {toolState.open && (
+                      <div style={{
+                        background: "var(--tempo-black)",
+                        border: "1px solid var(--border-hairline)",
+                        borderRadius: "var(--radius-sm)",
+                        padding: "14px",
+                        marginTop: "10px",
+                      }}>
+                        <p style={{ margin: "0 0 10px", fontSize: "12.5px", color: "var(--text-secondary)" }}>
+                          Select your copy of the walkthrough file to confirm the computed hash matches the landlord's on-chain anchor.
+                        </p>
+
+                        <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center" }}>
+                          <input
+                            type="file"
+                            accept="video/*,.mp4,.mov,.txt"
+                            onChange={(e) => handleVerifyFile(lease.id, e.target.files?.[0], lease.conditionHash)}
+                            style={{ fontSize: "12px" }}
+                          />
+
+                          <button
+                            type="button"
+                            className="bf-btn-outline"
+                            style={{ fontSize: "12px", padding: "4px 10px" }}
+                            onClick={() => handleTestDemoFile(lease.id, lease.conditionHash)}
+                          >
+                            Test Sample File
+                          </button>
+                        </div>
+
+                        {toolState.status === "hashing" && (
+                          <p style={{ fontSize: "12px", color: "var(--text-secondary)", marginTop: "8px" }}>
+                            Computing SHA-256 digest...
+                          </p>
+                        )}
+
+                        {toolState.status === "matched" && (
+                          <div className="bf-alert bf-alert-success" style={{ margin: "10px 0 0" }}>
+                            100% Cryptographic Match Verified: Computed hash matches on-chain anchor exactly.
+                          </div>
+                        )}
+
+                        {toolState.status === "mismatched" && (
+                          <div className="bf-alert bf-alert-error" style={{ margin: "10px 0 0" }}>
+                            Hash Mismatch: Computed hash does not match on-chain anchor.
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Primary Signing Action */}
+                  <div style={{ marginTop: "18px", display: "flex", justifyContent: "flex-end" }}>
                     <button
                       type="button"
-                      className="bf-btn-primary bf-btn-inline"
-                      onClick={() => handlePayRent(lease)}
-                      disabled={busyLeaseId !== null}
+                      className="tempo-btn-primary"
+                      disabled={busyLeaseId === lease.id}
+                      onClick={() => handleSignAndDeposit(lease)}
                     >
-                      <span>{busyLeaseId === lease.id ? "Recording Payment..." : "Pay Monthly Rent ($" + (Number(formatUnits(lease.rentUSD, 8)).toFixed(0)) + ")"}</span>
+                      <span>
+                        {busyLeaseId === lease.id
+                          ? "Locking Deposit..."
+                          : "Sign Lease & Lock Escrow"}
+                      </span>
                     </button>
+                  </div>
+                </div>
+              )}
 
-                    <button
-                      type="button"
-                      className="bf-btn-danger bf-btn-inline"
-                      onClick={() => handleInitiateMoveOut(lease.id)}
-                      disabled={busyLeaseId !== null}
-                    >
-                      <span>Initiate Move-Out &amp; Start 7-Day Refund</span>
-                    </button>
-                  </>
-                )}
-
-                {/* Progressive Disclosure Toggle */}
-                <button
-                  type="button"
-                  className="bf-btn-outline bf-btn-inline"
-                  onClick={() => setExpandedLeaseId(isExpanded ? null : lease.id)}
-                >
-                  {isExpanded ? "Hide Protection Details" : "Show Protection & Proof"}
-                </button>
-              </div>
-
-              {/* Progressive Disclosure: Collapsible Details Drawer */}
-              {isExpanded && (
-                <div style={{ marginTop: "20px", paddingTop: "16px", borderTop: "1px solid var(--border-hairline)", animation: "fadeIn 0.2s ease-out" }}>
-                  <h5 style={{ margin: "0 0 10px", fontSize: "14px", color: "#ffffff" }}>
-                    Cryptographic Protection &amp; Escrow Details
-                  </h5>
-
-                  <div style={{ display: "flex", flexDirection: "column", gap: "8px", fontSize: "12.5px", color: "var(--text-secondary)" }}>
+              {/* ACTIVE: PAY RENT & MOVE-OUT */}
+              {isActive && (
+                <div style={{
+                  background: "var(--tempo-surface)",
+                  border: "1px solid var(--border)",
+                  borderRadius: "var(--radius-md)",
+                  padding: "18px",
+                  marginTop: "16px",
+                }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
                     <div>
-                      <strong>Move-In Video Fingerprint (SHA-256):</strong>
-                      <div style={{ fontFamily: "var(--font-mono)", fontSize: "11px", color: "#38bdf8", wordBreak: "break-all", marginTop: "2px" }}>
-                        {lease.conditionHash}
-                      </div>
+                      <strong style={{ color: "var(--success)", fontSize: "13.5px" }}>
+                        Escrow Protected in Yield Vault (5% APY)
+                      </strong>
+                      <p style={{ margin: "4px 0 0", fontSize: "12.5px", color: "var(--text-secondary)" }}>
+                        Funds accrue 5% APY interest. On-time rent payments increment your Soulbound credit tier.
+                      </p>
                     </div>
 
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", marginTop: "4px" }}>
-                      <div>
-                        <strong>Yield Status:</strong>
-                        <span style={{ color: "#34d399", marginLeft: "6px" }}>+5.0% APY in BondYieldVault</span>
-                      </div>
-                      <div>
-                        <strong>Deposit Status:</strong>
-                        <span style={{ color: "#ffffff", marginLeft: "6px" }}>
-                          {lease.depositWeiLocked > 0n
-                            ? `${formatEther(lease.depositWeiLocked)} ETH locked in escrow`
-                            : "Awaiting initial deposit"}
-                        </span>
-                      </div>
+                    {rentPaidFeedback[lease.id] && (
+                      <span className="bf-status-badge bf-badge-settled">
+                        Payment Recorded On-Time (+1 Streak)
+                      </span>
+                    )}
+                  </div>
+
+                  <div style={{ display: "flex", gap: "10px", marginTop: "16px", flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      className="tempo-btn-primary"
+                      onClick={() => handlePayRent(lease)}
+                      disabled={busyLeaseId === lease.id}
+                    >
+                      <span>
+                        {busyLeaseId === lease.id
+                          ? "Recording..."
+                          : `Pay Monthly Rent (${formatUSD(lease.rentUSD)})`}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="bf-btn-outline"
+                      onClick={() => handleInitiateMoveOut(lease.id)}
+                      disabled={busyLeaseId === lease.id}
+                    >
+                      Initiate Move-Out
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* MOVE-OUT: DISPUTE TIMER */}
+              {isMoveOut && (
+                <div style={{
+                  background: "var(--tempo-surface)",
+                  border: "1px solid var(--warning-border)",
+                  borderRadius: "var(--radius-md)",
+                  padding: "18px",
+                  marginTop: "16px",
+                }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
+                    <div>
+                      <h4 style={{ margin: 0, fontSize: "15px", color: "#ffffff" }}>
+                        Dispute Countdown Active
+                      </h4>
+                      <p style={{ margin: "4px 0 0", fontSize: "12.5px", color: "var(--text-secondary)" }}>
+                        If landlord does not inspect or claim damages within this window, funds auto-release.
+                      </p>
                     </div>
 
-                    <div style={{ background: "rgba(255, 255, 255, 0.02)", padding: "10px 14px", borderRadius: "var(--radius-sm)", marginTop: "6px" }}>
-                      <strong>Protection Guarantee:</strong> Your deposit is held by the smart contract. The property owner cannot withdraw or confiscate your deposit without either your approval or an itemized damage deduction with photo proof submitted during the 7-day move-out inspection window.
+                    <div style={{ fontFamily: "var(--font-mono)", fontSize: "14px", fontWeight: 700, color: "var(--warning)" }}>
+                      {remainingSeconds > 0 ? (
+                        <span>{remainingSeconds}s Remaining</span>
+                      ) : (
+                        <span style={{ color: "var(--success)" }}>Dispute Window Expired</span>
+                      )}
                     </div>
                   </div>
+
+                  <div style={{ marginTop: "16px", display: "flex", justifyContent: "flex-end" }}>
+                    {isExpired ? (
+                      <button
+                        type="button"
+                        className="tempo-btn-primary"
+                        onClick={() => handleAutoRefund(lease.id)}
+                        disabled={busyLeaseId === lease.id}
+                      >
+                        <span>
+                          {busyLeaseId === lease.id
+                            ? "Releasing..."
+                            : "Execute Dispute Timeout Refund (100% Release)"}
+                        </span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="bf-btn-outline"
+                        disabled={true}
+                        style={{ opacity: 0.5 }}
+                      >
+                        Auto-Release Unlocks in {remainingSeconds}s if Landlord Inactive
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* SETTLED SUMMARY */}
+              {isSettled && (
+                <div style={{
+                  background: "var(--success-bg)",
+                  border: "1px solid var(--success-border)",
+                  padding: "14px 18px",
+                  borderRadius: "var(--radius-md)",
+                  marginTop: "14px",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: "10px",
+                }}>
+                  <div>
+                    <strong style={{ color: "var(--success)", fontSize: "13.5px" }}>
+                      Tenancy Settled
+                    </strong>
+                    <p style={{ margin: "2px 0 0", fontSize: "12px", color: "var(--text-secondary)" }}>
+                      Principal plus yield returned to wallet. Soulbound credit profile updated.
+                    </p>
+                  </div>
+
+                  {onViewPassport && (
+                    <button
+                      type="button"
+                      className="tempo-btn-primary"
+                      onClick={onViewPassport}
+                    >
+                      <span>View Soulbound NFT</span>
+                    </button>
+                  )}
                 </div>
               )}
             </article>
           );
         })}
       </div>
-    </section>
+    </div>
   );
 }

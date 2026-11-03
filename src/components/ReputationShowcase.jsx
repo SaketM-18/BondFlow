@@ -77,7 +77,7 @@ function StatCard({ label, value, description }) {
   );
 }
 
-export default function ReputationShowcase() {
+export default function ReputationShowcase({ onBack }) {
   const { address, isConnected } = useAccount();
   const chainId = useChainId();
   const correctNetwork = chainId === anvil.id;
@@ -365,6 +365,20 @@ export default function ReputationShowcase() {
           background: 'radial-gradient(circle, rgba(99, 102, 241, 0.15) 0%, transparent 70%)',
           pointerEvents: 'none',
         }} />
+
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
+          <span className="small-label">CREDIT PASSPORT / EIP-5192 SOULBOUND</span>
+          {onBack && (
+            <button
+              type="button"
+              className="bf-btn-outline"
+              style={{ fontSize: '12px', padding: '6px 14px' }}
+              onClick={onBack}
+            >
+              Back to Renter Portal
+            </button>
+          )}
+        </div>
 
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: '16px' }}>
           <div>

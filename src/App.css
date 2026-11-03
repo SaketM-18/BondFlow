@@ -12,27 +12,31 @@
 @import "tailwindcss";
 
 :root {
-  /* Tempo Stark Palette */
-  --tempo-black: #000000;
-  --tempo-surface: #0a0a0a;
-  --tempo-surface-subtle: #050505;
-  --tempo-surface-hover: #121212;
-  --tempo-card: #0a0a0a;
-  --tempo-card-border: #1a1a1a;
-  --tempo-input-bg: #050505;
+  /* Tempo Obsidian Palette */
+  --bg-base: #090a0f;
+  --bg-surface: #0e1017;
+  --bg-elevated: #11131a;
+  --bg-card: #11131a;
+  --tempo-black: #090a0f;
+  --tempo-surface: #0e1017;
+  --tempo-surface-subtle: #090a0f;
+  --tempo-surface-hover: #151821;
+  --tempo-card: #11131a;
+  --tempo-card-border: rgba(255, 255, 255, 0.08);
+  --tempo-input-bg: #090a0f;
 
   /* Hairlines & Borders */
-  --border: #1a1a1a;
-  --border-hairline: #171717;
-  --border-subtle: #242424;
-  --border-hover: #383838;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-hairline: rgba(255, 255, 255, 0.05);
+  --border-subtle: rgba(255, 255, 255, 0.12);
+  --border-hover: rgba(255, 255, 255, 0.22);
   --border-focus: #ffffff;
 
   /* Typography */
   --text-primary: #ffffff;
-  --text-secondary: #888888;
-  --text-tertiary: #555555;
-  --text-muted: #404040;
+  --text-secondary: #9ca3af;
+  --text-tertiary: #6b7280;
+  --text-muted: #4b5563;
 
   /* Accents */
   --accent-white: #ffffff;
@@ -66,8 +70,8 @@
   --radius-full: 9999px;
 
   /* Typography Stacks */
-  --font-display: 'Plus Jakarta Sans', 'Inter', -apple-system, sans-serif;
-  --font-body: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: 'Inter', 'Geist', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: 'Inter', 'Geist', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', monospace;
 
   /* Transitions */
@@ -92,7 +96,7 @@ body {
   overflow-x: hidden;
   font-family: var(--font-body);
   color: var(--text-primary);
-  background-color: var(--tempo-black);
+  background-color: var(--bg-base);
   line-height: 1.5;
 }
 
@@ -207,7 +211,42 @@ a {
 .tempo-nav-right {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
+}
+
+.tempo-demo-quick-login-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 600;
+  color: #000000;
+  background: #ffffff;
+  border: 1px solid #ffffff;
+  border-radius: var(--radius-pill);
+  transition: all var(--transition-fast);
+  cursor: pointer;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.tempo-demo-quick-login-btn:hover {
+  background: #e5e5e5;
+  border-color: #e5e5e5;
+  transform: translateY(-1px);
+}
+
+.tempo-demo-quick-login-btn.active {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+}
+
+.tempo-demo-quick-login-btn.active:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.3);
 }
 
 .tempo-verify-btn {
@@ -1734,4 +1773,1039 @@ a {
   .calc-pillars-grid {
     grid-template-columns: 1fr;
   }
+}
+
+
+/* =========================================================
+   DEMO-FIRST GUIDED EXPERIENCE (TEMPO MONOCHROME SYSTEM)
+   ========================================================= */
+
+.demo-guided-app {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--tempo-black);
+  color: var(--text-primary);
+}
+
+.demo-main-container {
+  flex: 1;
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 32px 24px 64px;
+}
+
+/* ── STICKY TOPBAR ── */
+.demo-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  border-bottom: 1px solid var(--border);
+}
+
+.demo-eval-badge {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  color: var(--text-tertiary);
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--tempo-surface);
+}
+
+.demo-role-switcher-pill {
+  display: inline-flex;
+  align-items: center;
+  background: var(--tempo-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  padding: 3px;
+  gap: 2px;
+  margin-left: 12px;
+}
+
+.demo-switcher-btn {
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 5px 12px;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.demo-switcher-btn:hover {
+  color: #ffffff;
+}
+
+.demo-switcher-btn.active {
+  background: #ffffff;
+  color: #000000;
+  font-weight: 700;
+}
+
+.demo-reset-btn {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  color: var(--text-tertiary);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 5px 12px;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.demo-reset-btn:hover {
+  color: #ffffff;
+  border-color: var(--border-hover);
+}
+
+/* ── STEP 0: LANDING GATE ── */
+.demo-landing-gate {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  animation: fadeIn 0.2s ease-out;
+}
+
+.demo-gate-header {
+  text-align: center;
+  max-width: 820px;
+  margin: 0 auto;
+}
+
+.demo-wallet-banner {
+  background: var(--tempo-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 20px 24px;
+}
+
+.demo-wallet-banner.wallet-disconnected {
+  border-color: var(--warning-border);
+}
+
+.demo-wallet-banner.wallet-connected {
+  border-color: var(--border);
+}
+
+.demo-wallet-box-content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.demo-wallet-text h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.demo-wallet-text p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+  max-width: 580px;
+}
+
+.demo-wallet-addr {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: #ffffff;
+  word-break: break-all;
+}
+
+.tempo-badge-clean {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+}
+
+/* Two Role Cards Grid */
+.demo-role-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+.demo-role-card {
+  background: var(--tempo-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 28px 26px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  transition: border-color var(--transition-base);
+}
+
+.demo-role-card:hover {
+  border-color: var(--border-hover);
+}
+
+.demo-card-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+
+.demo-role-card-title {
+  font-size: 18px;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: -0.3px;
+  margin: 0 0 8px;
+}
+
+.demo-role-card-desc {
+  font-size: 13.5px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  margin: 0 0 20px;
+}
+
+.demo-role-features {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 24px;
+  flex: 1;
+}
+
+.demo-feature-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.demo-feat-bullet {
+  color: var(--text-tertiary);
+  font-family: var(--font-mono);
+}
+
+/* Presentation Roadmap */
+.demo-viva-flow-banner {
+  background: var(--tempo-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 22px 24px;
+}
+
+.demo-viva-flow-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0 0 16px;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+}
+
+.demo-viva-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px;
+}
+
+.demo-viva-step {
+  display: flex;
+  gap: 10px;
+}
+
+.demo-viva-step-num {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-tertiary);
+  margin-top: 1px;
+}
+
+.demo-viva-step strong {
+  display: block;
+  font-size: 12.5px;
+  color: #ffffff;
+  margin-bottom: 2px;
+}
+
+.demo-viva-step p {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+/* Collapsible Tech */
+.demo-tech-collapsible {
+  border-top: 1px solid var(--border-hairline);
+  padding-top: 20px;
+}
+
+.demo-tech-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+}
+
+.demo-tech-toggle:hover {
+  color: #ffffff;
+}
+
+.demo-tech-content {
+  margin-top: 18px;
+}
+
+.demo-tech-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+}
+
+.demo-tech-card {
+  background: var(--tempo-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 16px;
+}
+
+.demo-tech-card h4 {
+  margin: 0 0 6px;
+  font-size: 13.5px;
+  color: #ffffff;
+}
+
+.demo-tech-card p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+/* ── STEP 1: IDENTITY ATTESTATION (KYC) ── */
+.demo-kyc-container {
+  padding: 24px 0;
+  animation: fadeIn 0.2s ease-out;
+}
+
+/* ── EVALUATOR FOOTER STRIP ── */
+.demo-footer {
+  border-top: 1px solid var(--border-hairline);
+  background: var(--tempo-black);
+  padding: 18px 24px;
+}
+
+.demo-footer-container {
+  max-width: 1200px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+.demo-footer-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.demo-footer-brand {
+  font-weight: 800;
+  font-style: italic;
+  color: #ffffff;
+}
+
+.demo-footer-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+@media (max-width: 860px) {
+  .demo-role-grid {
+    grid-template-columns: 1fr;
+  }
+  .demo-topbar {
+    flex-wrap: wrap;
+    padding: 12px 16px;
+  }
+  .demo-role-switcher-pill {
+    order: 3;
+    width: 100%;
+    margin-left: 0;
+    justify-content: center;
+  }
+}
+
+
+/* =========================================================
+   LOGIN PAGE & PORTAL SELECTION BOXES (TEMPO STYLE)
+   ========================================================= */
+
+/* ── LOGIN PAGE ── */
+.login-page-container {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 20px;
+  background-color: var(--bg-base);
+  position: relative;
+  overflow: hidden;
+}
+
+.login-bg-glow {
+  position: absolute;
+  top: 20%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 600px;
+  height: 600px;
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.05) 0%, rgba(9, 10, 15, 0) 70%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.login-card {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 480px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  padding: 36px 32px;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.6);
+  animation: fadeIn 0.25s ease-out;
+}
+
+.login-brand-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 24px;
+}
+
+.login-badge {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  padding: 3px 8px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-secondary);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-hairline);
+}
+
+.login-title {
+  font-size: 26px;
+  font-weight: 800;
+  color: var(--text-primary);
+  margin: 0 0 8px;
+  letter-spacing: -0.5px;
+}
+
+.login-subtitle {
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  margin: 0 0 26px;
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.login-input-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.login-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.login-input {
+  width: 100%;
+  padding: 12px 14px;
+  background: var(--bg-base);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: #ffffff;
+  font-size: 14px;
+  outline: none;
+  transition: border-color var(--transition-fast);
+}
+
+.login-input:focus {
+  border-color: #ffffff;
+}
+
+.login-wallet-strip {
+  padding: 12px 14px;
+  background: var(--bg-base);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.login-wallet-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.login-wallet-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.login-wallet-text {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.login-btn-primary {
+  width: 100%;
+  padding: 12px 20px;
+  background: #ffffff;
+  color: #000000;
+  font-weight: 600;
+  font-size: 13.5px;
+  border: 1px solid #ffffff;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: all var(--transition-fast);
+}
+
+.login-btn-primary:hover {
+  background: #f3f4f6;
+  transform: translateY(-1px);
+}
+
+.login-divider {
+  display: flex;
+  align-items: center;
+  text-align: center;
+  margin: 20px 0 16px;
+}
+
+.login-divider::before,
+.login-divider::after {
+  content: '';
+  flex: 1;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.login-divider span {
+  padding: 0 10px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-tertiary);
+  letter-spacing: 0.6px;
+}
+
+.login-btn-demo {
+  width: 100%;
+  padding: 12px 20px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-primary);
+  font-weight: 500;
+  font-size: 13px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: all var(--transition-fast);
+}
+
+.login-btn-demo:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+.login-card-footer {
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border-hairline);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+/* ── TOPBAR ACCOUNT SECTION ── */
+.tempo-account-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 4px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  color: var(--text-primary);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.tempo-account-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.tempo-account-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background-color: #2563eb;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #ffffff;
+  overflow: hidden;
+}
+
+.tempo-account-name {
+  font-weight: 500;
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── PORTAL SELECTION HUB (THE TWO BOXES) ── */
+.portal-hub-section {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 48px 24px 64px;
+  animation: fadeIn 0.25s ease-out;
+}
+
+.portal-hub-header {
+  text-align: center;
+  margin-bottom: 40px;
+}
+
+.portal-hub-pill {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.8px;
+  padding: 4px 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
+  margin-bottom: 12px;
+}
+
+.portal-hub-title {
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.8px;
+  color: #ffffff;
+  margin: 0 0 10px;
+}
+
+.portal-hub-subtitle {
+  font-size: 14px;
+  color: var(--text-secondary);
+  max-width: 560px;
+  margin: 0 auto;
+  line-height: 1.5;
+}
+
+.portal-boxes-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  margin-bottom: 32px;
+}
+
+@media (max-width: 768px) {
+  .portal-boxes-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.portal-box-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  padding: 32px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  position: relative;
+  overflow: hidden;
+}
+
+.portal-box-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: transparent;
+  transition: background var(--transition-fast);
+}
+
+.portal-box-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(255, 255, 255, 0.22);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.5);
+}
+
+.portal-box-card:hover::before {
+  background: #ffffff;
+}
+
+.portal-box-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.portal-box-tag {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  padding: 3px 8px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-secondary);
+  border-radius: var(--radius-pill);
+}
+
+.portal-box-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border-hairline);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-primary);
+}
+
+.portal-box-title {
+  font-size: 22px;
+  font-weight: 700;
+  color: #ffffff;
+  margin: 4px 0 0;
+  letter-spacing: -0.3px;
+}
+
+.portal-box-desc {
+  font-size: 13.5px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  margin: 0;
+}
+
+.portal-box-features {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 0;
+  border-top: 1px solid var(--border-hairline);
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.portal-feature-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.portal-feature-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ffffff;
+}
+
+.portal-box-footer {
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+.portal-box-btn {
+  width: 100%;
+  padding: 12px 18px;
+  border-radius: var(--radius-pill);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: all var(--transition-fast);
+}
+
+.portal-box-btn-primary {
+  background: #ffffff;
+  color: #000000;
+  border: 1px solid #ffffff;
+}
+
+.portal-box-btn-primary:hover {
+  background: #e5e5e5;
+}
+
+.portal-box-btn-secondary {
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  border: 1px solid var(--border-subtle);
+}
+
+.portal-box-btn-secondary:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+/* Auxiliary links */
+.portal-aux-strip {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+@media (max-width: 640px) {
+  .portal-aux-strip {
+    grid-template-columns: 1fr;
+  }
+}
+
+.portal-aux-card {
+  padding: 16px 20px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.portal-aux-card:hover {
+  border-color: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+/* Breadcrumb in portals */
+.tempo-portal-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 24px;
+}
+
+.tempo-back-link {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  transition: color var(--transition-fast);
+}
+
+.tempo-back-link:hover {
+  color: #ffffff;
+}
+
+.tempo-breadcrumb-sep {
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+
+.tempo-breadcrumb-current {
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+}
+
+/* Toast */
+.tempo-toast {
+  position: fixed;
+  top: 76px;
+  right: 24px;
+  z-index: 1000;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  padding: 10px 18px;
+  border-radius: var(--radius-pill);
+  color: #ffffff;
+  font-size: 12.5px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  animation: fadeIn 0.2s ease-out;
+}
+
+.tempo-toast-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #22c55e;
+}
+
+
+/* ── CUSTOM WALLET CONNECT BUTTON & LOGOUT BUTTON ── */
+.tempo-connect-btn-custom {
+  padding: 7px 16px !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  line-height: normal !important;
+  background: #ffffff !important;
+  color: #000000 !important;
+  border: 1px solid #ffffff !important;
+  border-radius: var(--radius-pill) !important;
+  cursor: pointer !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 7px !important;
+  white-space: nowrap !important;
+  box-sizing: border-box !important;
+  transition: all var(--transition-fast) !important;
+  font-family: var(--font-body) !important;
+}
+
+.tempo-connect-btn-custom:hover {
+  background: #f3f4f6 !important;
+  transform: translateY(-1px) !important;
+}
+
+.tempo-connect-btn-connected {
+  background: var(--bg-elevated) !important;
+  color: #ffffff !important;
+  border: 1px solid var(--border) !important;
+  font-family: var(--font-mono) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+}
+
+.tempo-connect-btn-connected:hover {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(255, 255, 255, 0.2) !important;
+}
+
+.tempo-connect-btn-unsupported {
+  background: var(--danger) !important;
+  color: #ffffff !important;
+  border: 1px solid var(--danger) !important;
+}
+
+.tempo-wallet-indicator-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #22c55e;
+  flex-shrink: 0;
+}
+
+.tempo-nav-logout-btn {
+  padding: 6px 12px;
+  font-size: 11.5px;
+  font-weight: 500;
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all var(--transition-fast);
+}
+
+.tempo-nav-logout-btn:hover {
+  color: var(--danger);
+  border-color: rgba(239, 68, 68, 0.4);
+  background: rgba(239, 68, 68, 0.05);
+}
+
+
+/* ── CONTEXTUAL PORTAL NAVIGATION PILL ── */
+.tempo-nav-back-pill {
+  padding: 5px 12px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  margin-right: 8px;
+  white-space: nowrap;
+  transition: all var(--transition-fast);
+}
+
+.tempo-nav-back-pill:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.25);
+  transform: translateX(-1px);
 }

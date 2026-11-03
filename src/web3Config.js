@@ -1,5 +1,5 @@
 import { getDefaultConfig } from '@rainbow-me/rainbowkit';
-import { defineChain } from 'viem';
+import { defineChain, http } from 'viem';
 import { sepolia } from 'wagmi/chains';
 
 export const anvil = defineChain({
@@ -19,6 +19,11 @@ export const anvil = defineChain({
 
 export const config = getDefaultConfig({
   appName: 'BondFlow',
-  projectId: import.meta.env.VITE_WALLETCONNECT_PROJECT_ID || 'c4f79cc821944d9680842e34466bfbd',
-  chains: [anvil, sepolia],
+  projectId: 'c4f79cc821944d9680842e34466bfbd',
+  chains: [sepolia, anvil],
+  transports: {
+    [sepolia.id]: http(),
+    [anvil.id]: http('http://127.0.0.1:8545'),
+  },
+  ssr: false,
 });

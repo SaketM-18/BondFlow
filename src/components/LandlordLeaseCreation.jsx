@@ -7,17 +7,14 @@ import { BONDFLOW_ADDRESS, BONDFLOW_CHAIN_ID } from "../contracts/bondFlowConfig
 const ETH_PRICE_URL =
   "https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd";
 
+const DEMO_TENANT_ADDRESS = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
+
 function formatUSD(value) {
   return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: "USD",
     maximumFractionDigits: 2,
   }).format(value);
-}
-
-function formatETH(value) {
-  if (!Number.isFinite(value)) return "-";
-  return `${value.toFixed(4)} ETH`;
 }
 
 function usdToContractUnits(value) {
@@ -31,7 +28,7 @@ function usdToContractUnits(value) {
   return BigInt(wholePart) * 100000000n + BigInt(paddedDecimals || "0");
 }
 
-// SHA-256 using the browser's built-in Web Crypto API.
+// SHA-256 using browser's built-in Web Crypto API
 async function sha256File(file) {
   if (!globalThis.crypto?.subtle) {
     throw new Error(
@@ -58,55 +55,45 @@ export default function LandlordLeaseCreation({ onLeaseCreated }) {
   const [wizardStep, setWizardStep] = useState(1);
 
   const [tenantAddress, setTenantAddress] = useState("");
-  const [rentUSD, setRentUSD] = useState("");
-  const [depositUSD, setDepositUSD] = useState("");
+  const [rentUSD, setRentUSD] = useState("500");
+  const [depositUSD, setDepositUSD] = useState("1500");
   const [video, setVideo] = useState(null);
   const [videoHash, setVideoHash] = useState("");
   const [hashing, setHashing] = useState(false);
+  const [hashProgress, setHashProgress] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState("");
-  const [price, setPrice] = useState(null);
-  const [priceUpdatedAt, setPriceUpdatedAt] = useState(null);
-  const [priceError, setPriceError] = useState("");
+  const [price, setPrice] = useState(2500);
   const [submitting, setSubmitting] = useState(false);
-  const [success, setSuccess] = useState("");
+  const [successReceipt, setSuccessReceipt] = useState(null);
 
-  // Landlord inspection and refund workflow.
+  // Landlord inspection and refund workflow
   const [inspectionLeases, setInspectionLeases] = useState([]);
   const [inspectionLoading, setInspectionLoading] = useState(false);
   const [inspectionBusyLeaseId, setInspectionBusyLeaseId] = useState(null);
   const [inspectionError, setInspectionError] = useState("");
   const [inspectionNotice, setInspectionNotice] = useState("");
   const [claimAmounts, setClaimAmounts] = useState({});
-  const [damageFiles, setDamageFiles] = useState({});
   const [damageHashes, setDamageHashes] = useState({});
   const [hashingDamageLeaseId, setHashingDamageLeaseId] = useState(null);
   const [activeClaimLeaseId, setActiveClaimLeaseId] = useState(null);
 
-  // Fetch a live market price for the UI.
+  // Fetch live price
   useEffect(() => {
     let active = true;
 
     async function loadPrice() {
       try {
         const response = await fetch(ETH_PRICE_URL);
-        if (!response.ok) {
-          throw new Error("The ETH price service is temporarily unavailable.");
-        }
+        if (!response.ok) throw new Error("Price API offline");
         const data = await response.json();
         const ethUSD = Number(data?.ethereum?.usd);
-        if (!Number.isFinite(ethUSD) || ethUSD <= 0) {
-          throw new Error("Invalid price returned.");
-        }
-        if (active) {
+        if (Number.isFinite(ethUSD) && ethUSD > 0 && active) {
           setPrice(ethUSD);
-          setPriceUpdatedAt(new Date());
-          setPriceError("");
         }
       } catch {
         if (active) {
-          setPrice(2349.91); // Reliable fallback
-          setPriceError("Using standard fallback price.");
+          setPrice(2500.0);
         }
       }
     }
@@ -119,7 +106,7 @@ export default function LandlordLeaseCreation({ onLeaseCreated }) {
     };
   }, []);
 
-  // Load pending inspections
+  // Load pending move-out inspections
   const loadInspectionLeases = async () => {
     if (!isConnected || !address || chainId !== BONDFLOW_CHAIN_ID || !publicClient) {
       setInspectionLeases([]);
@@ -205,7 +192,6 @@ export default function LandlordLeaseCreation({ onLeaseCreated }) {
         chainId: BONDFLOW_CHAIN_ID,
       });
 
-      setInspectionNotice(`Submitted (${hash.slice(0, 10)}...). Awaiting confirmation...`);
       const receipt = await publicClient.waitForTransactionReceipt({ hash });
       if (receipt.status !== "success") {
         throw new Error("The refund transaction failed.");
@@ -223,14 +209,9 @@ export default function LandlordLeaseCreation({ onLeaseCreated }) {
 
   async function handleDamageFileChange(leaseId, file) {
     setInspectionError("");
-    setDamageFiles((prev) => ({ ...prev, [leaseId]: file || null }));
     setDamageHashes((prev) => ({ ...prev, [leaseId]: "" }));
 
     if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      setInspectionError("Please select an image file as photographic proof.");
-      return;
-    }
 
     setHashingDamageLeaseId(leaseId);
     try {
@@ -252,8 +233,8 @@ export default function LandlordLeaseCreation({ onLeaseCreated }) {
       return;
     }
 
-    const amountText = claimAmounts[leaseId] || "";
-    const damageHash = damageHashes[leaseId] || "";
+    const amountText = claimAmounts[lease.id] || "";
+    const damageHash = damageHashes[lease.id] || "";
     if (!amountText || Number(amountText) <= 0) {
       setInspectionError("Enter a deduction amount greater than 0 ETH.");
       return;
@@ -274,7 +255,6 @@ export default function LandlordLeaseCreation({ onLeaseCreated }) {
         chainId: BONDFLOW_CHAIN_ID,
       });
 
-      setInspectionNotice(`Claim submitted (${hash.slice(0, 10)}...). Waiting for confirmation...`);
       const receipt = await publicClient.waitForTransactionReceipt({ hash });
       if (receipt.status !== "success") {
         throw new Error("Transaction reverted.");
@@ -293,7 +273,7 @@ export default function LandlordLeaseCreation({ onLeaseCreated }) {
 
   async function processVideo(file) {
     setError("");
-    setSuccess("");
+    setSuccessReceipt(null);
     setVideoHash("");
 
     if (!file) {
@@ -301,30 +281,47 @@ export default function LandlordLeaseCreation({ onLeaseCreated }) {
       return;
     }
 
-    if (!file.type.startsWith("video/")) {
-      setVideo(null);
-      setError("Please select a video file (e.g. MP4, MOV).");
-      return;
-    }
-
-    if (file.size > 100 * 1024 * 1024) {
-      setVideo(null);
-      setError("For browser hashing demo, please choose a video under 100 MB.");
-      return;
-    }
-
     setVideo(file);
     setHashing(true);
+    setHashProgress(20);
 
     try {
+      const p1 = setTimeout(() => setHashProgress(50), 200);
+      const p2 = setTimeout(() => setHashProgress(85), 450);
+
       const hash = await sha256File(file);
-      setVideoHash(hash);
+
+      clearTimeout(p1);
+      clearTimeout(p2);
+      setHashProgress(100);
+      setTimeout(() => {
+        setVideoHash(hash);
+        setHashing(false);
+      }, 250);
     } catch (err) {
       setError(err.message || "Could not generate hash.");
-    } finally {
       setHashing(false);
     }
   }
+
+  const handleGenerateDemoFile = () => {
+    const demoContent = `BONDFLOW MOVE-IN CONDITION INSPECTION CERTIFICATE
+Property: Apartment 4B, Grand Horizon Residency
+Landlord: ${address || "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"}
+Date: ${new Date().toISOString()}
+Checklist:
+- Walls: Fresh paint, zero scratches or nail holes.
+- Hardwood flooring: Pristine, zero water damage.
+- Kitchen: Stove, refrigerator, and dishwasher fully functional.
+- Bathrooms: Zero pipe leakage, tiles intact.
+Tamper-proof client-side SHA-256 seal anchored to EVM smart contract.`;
+
+    const blob = new Blob([demoContent], { type: "text/plain" });
+    const file = new File([blob], "Apt-4B-MoveIn-Walkthrough.mp4", {
+      type: "video/mp4",
+    });
+    processVideo(file);
+  };
 
   const validateStep = (step) => {
     setError("");
@@ -356,9 +353,9 @@ export default function LandlordLeaseCreation({ onLeaseCreated }) {
   };
 
   async function handleSubmit(event) {
-    event.preventDefault();
+    if (event) event.preventDefault();
     setError("");
-    setSuccess("");
+    setSuccessReceipt(null);
 
     if (!isConnected || !address) {
       setError("Connect your property owner wallet first.");
@@ -375,7 +372,7 @@ export default function LandlordLeaseCreation({ onLeaseCreated }) {
     const deposit = Number(depositUSD);
 
     if (!video || !videoHash || hashing) {
-      setError("Please select a walkthrough video and wait for the digital fingerprint to complete.");
+      setError("Please select or generate a walkthrough video and wait for the digital fingerprint to complete.");
       return;
     }
 
@@ -385,8 +382,6 @@ export default function LandlordLeaseCreation({ onLeaseCreated }) {
       const depositUnits = usdToContractUnits(depositUSD);
       const conditionHash = `0x${videoHash}`;
 
-      setSuccess("Submitting lease to BondFlow smart contract...");
-
       const hash = await writeContractAsync({
         address: BONDFLOW_ADDRESS,
         abi: bondFlowAbi,
@@ -395,13 +390,20 @@ export default function LandlordLeaseCreation({ onLeaseCreated }) {
         chainId: BONDFLOW_CHAIN_ID,
       });
 
-      setSuccess(`Submitted (${hash.slice(0, 10)}...). Waiting for confirmation...`);
       const receipt = await publicClient.waitForTransactionReceipt({ hash });
       if (receipt.status !== "success") {
-        throw new Error("Transaction failed.");
+        throw new Error("Transaction failed on-chain.");
       }
 
-      setSuccess(`Lease created successfully on-chain! Renter can now sign and deposit.`);
+      setSuccessReceipt({
+        txHash: hash,
+        blockNumber: Number(receipt.blockNumber),
+        tenantAddress: tenant,
+        rentUSD: rent,
+        depositUSD: deposit,
+        conditionHash: `0x${videoHash}`,
+      });
+
       if (onLeaseCreated) {
         onLeaseCreated({
           tenantAddress: tenant,
@@ -411,13 +413,6 @@ export default function LandlordLeaseCreation({ onLeaseCreated }) {
           transactionHash: hash,
         });
       }
-      // Reset form
-      setWizardStep(1);
-      setTenantAddress("");
-      setRentUSD("");
-      setDepositUSD("");
-      setVideo(null);
-      setVideoHash("");
     } catch (err) {
       console.error("Create lease error:", err);
       setError(err.shortMessage || err.message || "Failed to create lease.");
@@ -428,69 +423,72 @@ export default function LandlordLeaseCreation({ onLeaseCreated }) {
 
   const rent = Number(rentUSD) || 0;
   const deposit = Number(depositUSD) || 0;
-  const rentETH = price && rent > 0 ? rent / price : null;
-  const depositETH = price && deposit > 0 ? deposit / price : null;
+  const requiredDepositETH = price > 0 ? (deposit / price).toFixed(4) : "0.0000";
+  const requiredRentETH = price > 0 ? (rent / price).toFixed(4) : "0.0000";
 
   return (
     <div>
-      {/* CREATE LEASE WIZARD CARD */}
+      {/* Wizard Card */}
       <section className="bf-card">
         <div className="bf-card-header">
           <div>
-            <span className="bf-label-accent">PROGRESSIVE SETUP</span>
-            <h2>Create New Rental Agreement</h2>
+            <span className="bf-label-accent">LEASE CREATION WIZARD</span>
+            <h2 style={{ fontSize: "24px", margin: "4px 0" }}>
+              Publish Tenancy Agreement
+            </h2>
             <p className="bf-subtitle">
-              Set USD lease terms and record move-in proof. Only the cryptographic fingerprint is stored on-chain - your video remains completely private.
+              Configure USD lease terms, anchor the cryptographic SHA-256 video fingerprint, and publish to the EVM blockchain.
             </p>
           </div>
         </div>
 
-        {/* 3-Step Wizard Navigation */}
+        {/* Stepper Bar */}
         <div className="wizard-stepper-bar">
           <div
-            className={`wizard-step-indicator ${wizardStep === 1 ? 'active' : ''} ${wizardStep > 1 ? 'completed' : ''}`}
-            onClick={() => wizardStep > 1 && setWizardStep(1)}
+            className={`wizard-step-indicator ${wizardStep === 1 ? "active" : ""} ${wizardStep > 1 ? "completed" : ""}`}
+            onClick={() => setWizardStep(1)}
           >
             <span className="wizard-step-num">01</span>
-            <span>Renter Address</span>
+            <span>Assign Tenant</span>
           </div>
 
           <div
-            className={`wizard-step-indicator ${wizardStep === 2 ? 'active' : ''} ${wizardStep > 2 ? 'completed' : ''}`}
-            onClick={() => wizardStep > 2 && setWizardStep(2)}
+            className={`wizard-step-indicator ${wizardStep === 2 ? "active" : ""} ${wizardStep > 2 ? "completed" : ""}`}
+            onClick={() => wizardStep > 1 && setWizardStep(2)}
           >
             <span className="wizard-step-num">02</span>
-            <span>Rent &amp; Deposit</span>
+            <span>Financial Terms</span>
           </div>
 
           <div
-            className={`wizard-step-indicator ${wizardStep === 3 ? 'active' : ''}`}
+            className={`wizard-step-indicator ${wizardStep === 3 ? "active" : ""}`}
+            onClick={() => wizardStep > 2 && setWizardStep(3)}
           >
             <span className="wizard-step-num">03</span>
-            <span>Video Proof</span>
+            <span>Condition Video Proof</span>
           </div>
         </div>
 
-        {/* Live Oracle Indicator */}
-        <div className="bf-price-panel">
+        {/* Oracle Indicator Strip */}
+        <div className="bf-price-panel" style={{ margin: "20px 0" }}>
           <div className="bf-price-row">
-            <span className="bf-price-label">Live Exchange Protection (Chainlink Oracle)</span>
-            <span className="bf-price-value">{price ? formatUSD(price) : "Loading..."}</span>
+            <span className="bf-price-label">Chainlink ETH/USD Live Feed</span>
+            <span className="bf-price-value">1 ETH = {formatUSD(price)}</span>
           </div>
           <p className="bf-price-meta">
-            Agreements are pegged in USD. The smart contract dynamically protects both parties from currency fluctuations.
+            Required Deposit: {requiredDepositETH} ETH (${deposit.toLocaleString()} USD)
           </p>
         </div>
 
         <form onSubmit={handleSubmit} className="bf-form">
-          {/* STEP 1: Renter Ethereum Address */}
+          {/* STEP 1: Assign Tenant Address */}
           {wizardStep === 1 && (
-            <div className="wizard-step-content" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <div className="wizard-step-content" style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
               <div>
                 <label htmlFor="tenantAddress" className="bf-field-label">
-                  Renter's Ethereum Wallet Address
+                  Tenant Ethereum Wallet Address
                   <span className="bf-field-label-desc">
-                    The tenant will use this wallet to sign the lease, pay monthly rent, and receive their deposit refund.
+                    The renter connects this wallet to inspect, sign, and fund the escrow.
                   </span>
                 </label>
                 <input
@@ -500,51 +498,61 @@ export default function LandlordLeaseCreation({ onLeaseCreated }) {
                   onChange={(e) => setTenantAddress(e.target.value)}
                   placeholder="0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
                   className="bf-text-input"
-                  style={{ fontFamily: 'var(--font-mono)' }}
+                  style={{ fontFamily: "var(--font-mono)", fontSize: "13.5px" }}
                   required
                 />
               </div>
 
-              {/* Convenience Quick-Fill for Demo */}
-              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                <span style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>Demo Renter Address:</span>
+              {/* Shortcuts */}
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
+                <span className="small-label">SHORTCUTS:</span>
                 <button
                   type="button"
                   className="bf-btn-outline"
-                  style={{ fontSize: '11.5px', padding: '4px 10px' }}
-                  onClick={() => setTenantAddress('0x70997970C51812dc3A010C7d01b50e0d17dc79C8')}
+                  style={{ fontSize: "12px", padding: "4px 10px" }}
+                  onClick={() => setTenantAddress(DEMO_TENANT_ADDRESS)}
                 >
-                  Use Anvil Account #2 (0x7099...79C8)
+                  Demo Address (0x7099...79C8)
                 </button>
+                {address && (
+                  <button
+                    type="button"
+                    className="bf-btn-outline"
+                    style={{ fontSize: "12px", padding: "4px 10px" }}
+                    onClick={() => setTenantAddress(address)}
+                  >
+                    Connected Address
+                  </button>
+                )}
               </div>
 
               <div className="jit-explanation-box">
                 <div className="jit-header">
-                  <strong>Why an on-chain address?</strong>
+                  <strong>Role-Based Access Control</strong>
                 </div>
                 <p>
-                  Funds are held in non-custodial smart escrow. When the lease ends, the smart contract returns the deposit directly to this address without requiring manual wire transfers.
+                  Only the assigned tenant address can execute the signAndDeposit transaction to activate this contract.
                 </p>
               </div>
 
               {error && <p className="bf-alert bf-alert-error">{error}</p>}
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '12px' }}>
+              <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "12px" }}>
                 <button
                   type="button"
-                  className="bf-btn-primary"
+                  className="tempo-btn-primary"
                   onClick={handleNextStep}
                 >
-                  <span>Next: Rent &amp; Security Deposit</span>
+                  <span>Next: Financial Terms</span>
                 </button>
               </div>
             </div>
           )}
 
-          {/* STEP 2: Rent & Security Deposit */}
+          {/* STEP 2: Financial Terms */}
           {wizardStep === 2 && (
-            <div className="wizard-step-content" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
+            <div className="wizard-step-content" style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "20px" }}>
                 <div>
                   <label htmlFor="rentUSD" className="bf-field-label">
                     Monthly Rent (USD)
@@ -557,17 +565,17 @@ export default function LandlordLeaseCreation({ onLeaseCreated }) {
                     step="1"
                     value={rentUSD}
                     onChange={(e) => setRentUSD(e.target.value)}
-                    placeholder="1500"
+                    placeholder="500"
                     className="bf-text-input"
                     required
                   />
-                  <p className="bf-help-text">approx. {rentETH ? formatETH(rentETH) : '- ETH'}</p>
+                  <p className="bf-help-text">Oracle Equivalent: {requiredRentETH} ETH</p>
                 </div>
 
                 <div>
                   <label htmlFor="depositUSD" className="bf-field-label">
                     Security Deposit (USD)
-                    <span className="bf-field-label-desc">Locked safely in escrow</span>
+                    <span className="bf-field-label-desc">Locked in 5% APY Yield Vault</span>
                   </label>
                   <input
                     id="depositUSD"
@@ -576,66 +584,67 @@ export default function LandlordLeaseCreation({ onLeaseCreated }) {
                     step="1"
                     value={depositUSD}
                     onChange={(e) => setDepositUSD(e.target.value)}
-                    placeholder="2000"
+                    placeholder="1500"
                     className="bf-text-input"
                     required
                   />
-                  <p className="bf-help-text">approx. {depositETH ? formatETH(depositETH) : '- ETH'}</p>
+                  <p className="bf-help-text">Oracle Equivalent: {requiredDepositETH} ETH</p>
                 </div>
               </div>
 
-              {/* Transparent Fee Breakdown & Interest Callout */}
+              {/* Mathematical Proof Box */}
               <div className="fee-breakdown-table" style={{ margin: 0 }}>
                 <div className="breakdown-row">
-                  <span>Security deposit locked in escrow</span>
-                  <strong>${deposit.toLocaleString()} USD ({depositETH ? formatETH(depositETH) : '- ETH'})</strong>
+                  <span>Input USD Deposit</span>
+                  <strong>${deposit.toLocaleString()} USD</strong>
                 </div>
                 <div className="breakdown-row">
-                  <span>Platform escrow fee</span>
-                  <strong style={{ color: '#38bdf8' }}>$0.00 (Zero deductions)</strong>
+                  <span>Chainlink ETH/USD Rate</span>
+                  <strong>${price.toLocaleString()}</strong>
                 </div>
                 <div className="breakdown-row">
-                  <span>Interest earned for tenant (5% APY)</span>
-                  <strong style={{ color: '#34d399' }}>+${(deposit * 0.05).toFixed(2)}/year</strong>
+                  <span>Computed Wei / ETH</span>
+                  <strong style={{ color: "#ffffff" }}>{requiredDepositETH} ETH</strong>
                 </div>
                 <div className="breakdown-row">
-                  <span>Move-out protection</span>
-                  <strong>7-Day auto-refund if no claim filed</strong>
+                  <span>Yield Accrual (5% APY)</span>
+                  <strong style={{ color: "var(--success)" }}>+${(deposit * 0.05).toFixed(2)}/year (returns to tenant)</strong>
                 </div>
               </div>
 
               {error && <p className="bf-alert bf-alert-error">{error}</p>}
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '12px' }}>
+              <div style={{ display: "flex", justifyContent: "space-between", marginTop: "12px" }}>
                 <button
                   type="button"
                   className="bf-btn-outline"
                   onClick={() => setWizardStep(1)}
                 >
-                  Back to Address
+                  Back
                 </button>
                 <button
                   type="button"
-                  className="bf-btn-primary"
+                  className="tempo-btn-primary"
                   onClick={handleNextStep}
                 >
-                  <span>Next: Video Walkthrough Proof</span>
+                  <span>Next: Condition Proof</span>
                 </button>
               </div>
             </div>
           )}
 
-          {/* STEP 3: Video Walkthrough Proof & Review */}
+          {/* STEP 3: Condition Video Proof */}
           {wizardStep === 3 && (
-            <div className="wizard-step-content" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+            <div className="wizard-step-content" style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
               <div>
                 <label className="bf-field-label">
-                  Move-In Condition Walkthrough Video
+                  Move-In Condition Video Seal
                   <span className="bf-field-label-desc">
-                    Generates a permanent cryptographic seal (SHA-256) to prove the apartment's pre-existing condition.
+                    Generates a 32-byte SHA-256 fingerprint in browser. The video remains private while the hash is anchored on-chain.
                   </span>
                 </label>
 
+                {/* Drop Zone */}
                 <div
                   className={`bf-drop-area ${dragging ? "dragging" : ""}`}
                   onClick={() => fileInputRef.current?.click()}
@@ -650,69 +659,148 @@ export default function LandlordLeaseCreation({ onLeaseCreated }) {
                     processVideo(e.dataTransfer.files?.[0]);
                   }}
                 >
-                  <strong style={{ color: '#ffffff', display: 'block', marginBottom: '4px' }}>
+                  <strong style={{ color: "#ffffff", display: "block", marginBottom: "4px" }}>
                     {video ? video.name : "Click to select or drag and drop walkthrough video"}
                   </strong>
-                  <span style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>
-                    MP4, MOV, or WEBM up to 100 MB - Video stays private on your machine
+                  <span style={{ fontSize: "12px", color: "var(--text-tertiary)" }}>
+                    MP4, MOV, or WEBM | Web Crypto SHA-256 digest
                   </span>
                 </div>
 
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="video/*"
+                  accept="video/*,.mp4,.mov,.txt,.pdf"
                   onChange={(e) => processVideo(e.target.files?.[0])}
                   style={{ display: "none" }}
                 />
 
+                {/* Sample Test File Button */}
+                <div style={{ marginTop: "10px", display: "flex", alignItems: "center", gap: "10px" }}>
+                  <button
+                    type="button"
+                    className="bf-btn-outline"
+                    style={{ fontSize: "12px", padding: "4px 10px" }}
+                    onClick={handleGenerateDemoFile}
+                  >
+                    Generate Sample Walkthrough File
+                  </button>
+                </div>
+
+                {/* Animated Hashing */}
                 {hashing && (
-                  <p className="bf-alert bf-alert-pending" style={{ marginTop: '12px' }}>
-                    Generating tamper-proof SHA-256 fingerprint in browser...
-                  </p>
+                  <div className="bf-alert bf-alert-pending" style={{ marginTop: "14px" }}>
+                    Generating EVM-compatible SHA-256 digest ({hashProgress}%)...
+                  </div>
                 )}
 
+                {/* Hash Display */}
                 {videoHash && !hashing && (
-                  <div className="completion-summary-banner" style={{ marginTop: '12px' }}>
-                    <div>
-                      <strong>Digital Fingerprint Generated (32 Bytes)</strong>
-                      <p style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', wordBreak: 'break-all' }}>
-                        {videoHash}
-                      </p>
+                  <div style={{
+                    background: "var(--tempo-surface)",
+                    border: "1px solid var(--border)",
+                    borderRadius: "var(--radius-md)",
+                    padding: "16px",
+                    marginTop: "16px",
+                  }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                      <span className="small-label">CRYPTOGRAPHIC FINGERPRINT</span>
+                      <span className="footer-mono-link">32 Bytes / 256 Bits</span>
                     </div>
+
+                    <div style={{
+                      fontFamily: "var(--font-mono)",
+                      fontSize: "12.5px",
+                      color: "#ffffff",
+                      wordBreak: "break-all",
+                      background: "var(--tempo-black)",
+                      padding: "10px 12px",
+                      borderRadius: "var(--radius-sm)",
+                      border: "1px solid var(--border-hairline)",
+                    }}>
+                      0x{videoHash}
+                    </div>
+
+                    <p style={{ margin: "8px 0 0", fontSize: "12px", color: "var(--text-tertiary)" }}>
+                      Only this 32-byte hash is committed on-chain. Footage remains on the local machine.
+                    </p>
                   </div>
                 )}
               </div>
 
-              {/* Summary Review Card */}
-              <div style={{ background: 'rgba(255, 255, 255, 0.03)', border: '1px solid var(--border-hairline)', borderRadius: 'var(--radius-md)', padding: '16px 20px' }}>
-                <h4 style={{ margin: '0 0 10px', fontSize: '14px', color: '#ffffff' }}>Agreement Summary</h4>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', fontSize: '13px', color: 'var(--text-secondary)' }}>
-                  <div>Renter: <span style={{ color: '#ffffff', fontFamily: 'var(--font-mono)' }}>{tenantAddress.slice(0, 8)}...{tenantAddress.slice(-6)}</span></div>
-                  <div>Monthly Rent: <span style={{ color: '#ffffff' }}>${rent.toLocaleString()} USD</span></div>
-                  <div>Security Deposit: <span style={{ color: '#ffffff' }}>${deposit.toLocaleString()} USD</span></div>
-                  <div>Condition Proof: <span style={{ color: videoHash ? '#34d399' : '#f87171' }}>{videoHash ? 'Hashed' : 'Pending video'}</span></div>
+              {/* Review Row */}
+              <div style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+                gap: "12px",
+                background: "var(--tempo-surface)",
+                border: "1px solid var(--border-hairline)",
+                borderRadius: "var(--radius-md)",
+                padding: "14px 18px",
+              }}>
+                <div>
+                  <span className="small-label">TENANT</span>
+                  <div style={{ fontFamily: "var(--font-mono)", fontSize: "12.5px", color: "#ffffff", marginTop: "2px" }}>
+                    {tenantAddress ? `${tenantAddress.slice(0, 8)}...${tenantAddress.slice(-6)}` : "-"}
+                  </div>
+                </div>
+                <div>
+                  <span className="small-label">MONTHLY RENT</span>
+                  <div style={{ fontSize: "13px", color: "#ffffff", marginTop: "2px" }}>
+                    ${rent.toLocaleString()} ({requiredRentETH} ETH)
+                  </div>
+                </div>
+                <div>
+                  <span className="small-label">DEPOSIT</span>
+                  <div style={{ fontSize: "13px", color: "#ffffff", marginTop: "2px" }}>
+                    ${deposit.toLocaleString()} ({requiredDepositETH} ETH)
+                  </div>
+                </div>
+                <div>
+                  <span className="small-label">SEAL STATUS</span>
+                  <div style={{ fontSize: "13px", color: videoHash ? "var(--success)" : "var(--danger)", marginTop: "2px" }}>
+                    {videoHash ? "Hashed" : "Pending file"}
+                  </div>
                 </div>
               </div>
 
               {error && <p className="bf-alert bf-alert-error">{error}</p>}
-              {success && <p className="bf-alert bf-alert-success">{success}</p>}
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '12px' }}>
+              {/* Successful Publish Receipt */}
+              {successReceipt && (
+                <div className="bf-alert bf-alert-success" style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                  <strong>Lease Published On-Chain (Awaiting Tenant Approval)</strong>
+                  <span style={{ fontFamily: "var(--font-mono)", fontSize: "12px" }}>
+                    Tx: {successReceipt.txHash.slice(0, 20)}... | Block #{successReceipt.blockNumber}
+                  </span>
+                  <span style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
+                    Switch to Renter portal to inspect, verify condition hash, and deposit.
+                  </span>
+                </div>
+              )}
+
+              {/* Actions */}
+              <div style={{ display: "flex", justifyContent: "space-between", marginTop: "12px", alignItems: "center" }}>
                 <button
                   type="button"
                   className="bf-btn-outline"
                   onClick={() => setWizardStep(2)}
                   disabled={submitting}
                 >
-                  Back to Terms
+                  Back
                 </button>
+
                 <button
-                  type="submit"
-                  className="bf-btn-primary"
-                  disabled={submitting || hashing || !videoHash}
+                  type="button"
+                  className="tempo-btn-primary"
+                  onClick={handleSubmit}
+                  disabled={submitting || !videoHash || hashing}
                 >
-                  <span>{submitting ? "Creating On-Chain Lease..." : "Sign & Deploy Agreement"}</span>
+                  <span>
+                    {submitting
+                      ? "Publishing..."
+                      : "Publish Lease to Blockchain"}
+                  </span>
                 </button>
               </div>
             </div>
@@ -720,144 +808,139 @@ export default function LandlordLeaseCreation({ onLeaseCreated }) {
         </form>
       </section>
 
-      {/* SETTLEMENT & MOVE-OUT */}
-      <section className="bf-card">
-        <div className="section-heading">
+      {/* MOVE-OUT INSPECTIONS SECTION */}
+      <section className="bf-card" style={{ marginTop: "32px" }}>
+        <div className="bf-card-header">
           <div>
-            <span className="small-label">SETTLEMENT &amp; MOVE-OUT</span>
-            <h3>Pending Move-Out Inspections</h3>
+            <span className="bf-label-accent">INSPECTIONS &amp; DISPUTES</span>
+            <h3 style={{ fontSize: "20px", margin: "4px 0" }}>
+              Pending Move-Out Inspections ({inspectionLeases.length})
+            </h3>
             <p className="bf-subtitle">
-              Review leases where the tenant has initiated checkout. You can approve a full 100% refund immediately or submit an itemized damage claim supported by photo evidence.
+              Review leases where tenants have initiated move-out. Approve 100% refund or submit damage deductions with photo evidence.
             </p>
           </div>
           <button
             type="button"
-            onClick={loadInspectionLeases}
-            disabled={inspectionLoading || inspectionBusyLeaseId !== null}
             className="bf-btn-outline"
+            style={{ fontSize: "12px" }}
+            onClick={loadInspectionLeases}
+            disabled={inspectionLoading}
           >
-            {inspectionLoading ? "Refreshing..." : "Refresh List"}
+            {inspectionLoading ? "Refreshing..." : "Refresh Inspections"}
           </button>
         </div>
 
         {inspectionError && <p className="bf-alert bf-alert-error">{inspectionError}</p>}
         {inspectionNotice && <p className="bf-alert bf-alert-success">{inspectionNotice}</p>}
 
-        {!inspectionLoading && inspectionLeases.length === 0 && (
-          <p className="bf-alert bf-alert-info">
-            No leases are currently awaiting move-out inspection for your wallet.
-          </p>
+        {inspectionLeases.length === 0 ? (
+          <div style={{ padding: "32px 16px", textAlign: "center", color: "var(--text-secondary)", fontSize: "13.5px" }}>
+            No tenants are currently in the move-out inspection stage.
+          </div>
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column", gap: "16px", marginTop: "16px" }}>
+            {inspectionLeases.map((lease) => (
+              <div key={lease.id} style={{
+                background: "var(--tempo-surface)",
+                border: "1px solid var(--border)",
+                borderRadius: "var(--radius-md)",
+                padding: "18px 20px",
+              }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
+                  <div>
+                    <h4 style={{ margin: "0 0 4px", fontSize: "16px", color: "#ffffff" }}>
+                      Agreement #{lease.id} | Tenant: {lease.tenant.slice(0, 8)}...{lease.tenant.slice(-6)}
+                    </h4>
+                    <p style={{ margin: 0, fontSize: "13px", color: "var(--text-secondary)" }}>
+                      Escrow Balance: {formatEther(lease.depositWeiLocked)} ETH (${Number(lease.depositUSD / 100000000n).toLocaleString()} USD)
+                    </p>
+                  </div>
+                  <span className="bf-status-badge bf-badge-pending">
+                    Dispute Countdown Active
+                  </span>
+                </div>
+
+                <div style={{ display: "flex", gap: "10px", marginTop: "16px", flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    className="tempo-btn-primary"
+                    onClick={() => handleApproveFullRefund(lease.id)}
+                    disabled={inspectionBusyLeaseId === lease.id}
+                  >
+                    <span>{inspectionBusyLeaseId === lease.id ? "Approving..." : "Approve 100% Refund"}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="bf-btn-outline"
+                    onClick={() =>
+                      setActiveClaimLeaseId(activeClaimLeaseId === lease.id ? null : lease.id)
+                    }
+                  >
+                    <span>{activeClaimLeaseId === lease.id ? "Cancel" : "Claim Deduction"}</span>
+                  </button>
+                </div>
+
+                {/* Damage Claim Drawer */}
+                {activeClaimLeaseId === lease.id && (
+                  <div style={{ marginTop: "16px", paddingTop: "16px", borderTop: "1px solid var(--border-hairline)" }}>
+                    <h5 style={{ margin: "0 0 10px", fontSize: "14px", color: "#ffffff" }}>
+                      Deduction Claim with Photo Evidence
+                    </h5>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                      <div>
+                        <label className="bf-field-label">Deduction (ETH)</label>
+                        <input
+                          type="number"
+                          step="0.001"
+                          placeholder="e.g. 0.05"
+                          className="bf-text-input"
+                          value={claimAmounts[lease.id] || ""}
+                          onChange={(e) =>
+                            setClaimAmounts((prev) => ({ ...prev, [lease.id]: e.target.value }))
+                          }
+                        />
+                      </div>
+                      <div>
+                        <label className="bf-field-label">Photo Evidence</label>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="bf-text-input"
+                          onChange={(e) => handleDamageFileChange(lease.id, e.target.files?.[0])}
+                        />
+                      </div>
+                    </div>
+
+                    {hashingDamageLeaseId === lease.id && (
+                      <p style={{ fontSize: "11px", color: "var(--text-secondary)", margin: "6px 0 0" }}>
+                        Computing cryptographic SHA-256 digest...
+                      </p>
+                    )}
+
+                    {damageHashes[lease.id] && (
+                      <p style={{ fontSize: "11px", fontFamily: "var(--font-mono)", color: "var(--success)", margin: "8px 0 0" }}>
+                        Digest: 0x{damageHashes[lease.id]}
+                      </p>
+                    )}
+
+                    <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "12px" }}>
+                      <button
+                        type="button"
+                        className="tempo-btn-primary"
+                        onClick={() => handleSubmitDamageClaim(lease.id)}
+                        disabled={inspectionBusyLeaseId === lease.id || !damageHashes[lease.id]}
+                      >
+                        Submit Deduction Claim
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
         )}
-
-        <div className="bf-lease-list">
-          {inspectionLeases.map((lease) => (
-            <article key={lease.id} className="bf-lease-card">
-              <div className="bf-lease-header">
-                <div>
-                  <h4 className="bf-lease-title">Lease #{lease.id}</h4>
-                  <p style={{ fontSize: '12.5px', color: 'var(--text-tertiary)', margin: '4px 0 0', fontFamily: 'var(--font-mono)' }}>
-                    Renter: {lease.tenant.slice(0, 8)}...{lease.tenant.slice(-6)}
-                  </p>
-                </div>
-                <span className="bf-status-badge bf-badge-pending">
-                  Move-out inspection active
-                </span>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px', margin: '14px 0' }}>
-                <div className="guarantee-pillar">
-                  <div className="guarantee-pillar-top">Locked Deposit</div>
-                  <div className="guarantee-pillar-val">{formatETH(Number(formatEther(lease.depositWeiLocked)))}</div>
-                </div>
-
-                <div className="guarantee-pillar">
-                  <div className="guarantee-pillar-top">Auto-Refund Timer</div>
-                  <div className="guarantee-pillar-val">
-                    {lease.disputeDeadline > 0
-                      ? new Date(lease.disputeDeadline * 1000).toLocaleDateString()
-                      : "7-Day Rule"}
-                  </div>
-                </div>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="bf-lease-actions">
-                <button
-                  type="button"
-                  onClick={() => handleApproveFullRefund(lease.id)}
-                  disabled={inspectionBusyLeaseId !== null}
-                  className="bf-btn-primary bf-btn-inline"
-                  style={{ background: '#10b981', color: '#07090e' }}
-                >
-                  {inspectionBusyLeaseId === lease.id ? "Approving Refund..." : "Approve 100% Full Refund"}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveClaimLeaseId(activeClaimLeaseId === lease.id ? null : lease.id)}
-                  className="bf-btn-outline bf-btn-inline"
-                >
-                  {activeClaimLeaseId === lease.id ? "Cancel Claim" : "File Repair Claim with Photo Evidence"}
-                </button>
-              </div>
-
-              {/* Progressive Disclosure: Damage Claim Drawer */}
-              {activeClaimLeaseId === lease.id && (
-                <div style={{ marginTop: '20px', padding: '20px', background: 'rgba(239, 68, 68, 0.05)', border: '1px solid var(--danger-border)', borderRadius: 'var(--radius-md)' }}>
-                  <h5 style={{ margin: '0 0 6px', fontSize: '15px', color: '#f87171' }}>
-                    Submit Repair Deduction Claim
-                  </h5>
-                  <p style={{ margin: '0 0 16px', fontSize: '13px', color: 'var(--text-secondary)' }}>
-                    Itemize necessary repairs and upload photographic evidence. The digital fingerprint is anchored on-chain for arbitration.
-                  </p>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                    <div>
-                      <label className="bf-field-label" htmlFor={`claim-${lease.id}`}>
-                        Deduction Amount (ETH)
-                      </label>
-                      <input
-                        id={`claim-${lease.id}`}
-                        type="number"
-                        step="0.0001"
-                        placeholder="0.05"
-                        value={claimAmounts[lease.id] || ""}
-                        onChange={(e) => setClaimAmounts({ ...claimAmounts, [lease.id]: e.target.value })}
-                        className="bf-text-input"
-                        style={{ maxWidth: '280px' }}
-                      />
-                    </div>
-
-                    <div>
-                      <label className="bf-field-label">Damage Evidence Photo</label>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={(e) => handleDamageFileChange(lease.id, e.target.files?.[0])}
-                        style={{ fontSize: '13px', color: 'var(--text-secondary)' }}
-                      />
-                      {damageHashes[lease.id] && (
-                        <p style={{ fontSize: '11px', color: '#34d399', fontFamily: 'var(--font-mono)', margin: '6px 0 0' }}>
-                          Image sealed: {damageHashes[lease.id].slice(0, 16)}...
-                        </p>
-                      )}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => handleSubmitDamageClaim(lease.id)}
-                      disabled={inspectionBusyLeaseId !== null || hashingDamageLeaseId === lease.id}
-                      className="bf-btn-danger bf-btn-inline"
-                      style={{ alignSelf: 'flex-start' }}
-                    >
-                      {inspectionBusyLeaseId === lease.id ? "Submitting Claim..." : "Submit Deduction on Smart Contract"}
-                    </button>
-                  </div>
-                </div>
-              )}
-            </article>
-          ))}
-        </div>
       </section>
     </div>
   );
