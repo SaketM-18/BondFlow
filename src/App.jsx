@@ -211,7 +211,7 @@ function App() {
               </>
             )}
 
-            {/* ONLY RENTER TABS ARE VISIBLE WHEN IN RENTER PORTAL */}
+            {/* ONLY TENANT TABS ARE VISIBLE WHEN IN TENANT PORTAL */}
             {portalMode === 'tenant' && (
               <>
                 <button
@@ -221,7 +221,7 @@ function App() {
                     setPortalMode('hub');
                     setHubSubTab('hub');
                   }}
-                  title="Return to choose between Renter and Owner Portals"
+                  title="Return to choose between Tenant and Owner Portals"
                 >
                   ← Switch Portal
                 </button>
@@ -230,7 +230,7 @@ function App() {
                   className={`tempo-nav-link ${tenantSubTab === 'leases' ? 'active' : ''}`}
                   onClick={() => setTenantSubTab('leases')}
                 >
-                  Renter Dashboard
+                  Tenant Dashboard
                 </button>
                 <button
                   type="button"
@@ -259,7 +259,7 @@ function App() {
                     setPortalMode('hub');
                     setHubSubTab('hub');
                   }}
-                  title="Return to choose between Renter and Owner Portals"
+                  title="Return to choose between Tenant and Owner Portals"
                 >
                   ← Switch Portal
                 </button>
@@ -342,7 +342,7 @@ function App() {
           />
         )}
 
-        {/* VIEW 2: RENTER PORTAL PAGES (ONLY VISIBLE WHEN IN TENANT MODE) */}
+        {/* VIEW 2: TENANT PORTAL PAGES (ONLY VISIBLE WHEN IN TENANT MODE) */}
         {portalMode === 'tenant' && tenantSubTab === 'leases' && (
           <section className="tempo-workspace-container">
             <div className="tempo-portal-breadcrumb">
@@ -357,7 +357,7 @@ function App() {
                 ← Back to Portal Selection
               </button>
               <span className="tempo-breadcrumb-sep">/</span>
-              <span className="tempo-breadcrumb-current">Renter Dashboard</span>
+              <span className="tempo-breadcrumb-current">Tenant Dashboard</span>
             </div>
             <TenantLeaseDashboard
               onViewPassport={() => setTenantSubTab('passport')}
@@ -384,7 +384,7 @@ function App() {
                 className="tempo-back-link"
                 onClick={() => setTenantSubTab('leases')}
               >
-                Renter Dashboard
+                Tenant Dashboard
               </button>
               <span className="tempo-breadcrumb-sep">/</span>
               <span className="tempo-breadcrumb-current">Soulbound Credit Passport</span>
@@ -435,7 +435,7 @@ function App() {
                   else setHubSubTab('hub');
                 }}
               >
-                ← Return to {portalMode === 'tenant' ? 'Renter Dashboard' : portalMode === 'landlord' ? 'Owner Dashboard' : 'Portal Selection'}
+                ← Return to {portalMode === 'tenant' ? 'Tenant Dashboard' : portalMode === 'landlord' ? 'Owner Dashboard' : 'Portal Selection'}
               </button>
             </div>
 
@@ -480,7 +480,7 @@ function App() {
 
                 <div className="calc-pillar">
                   <div className="calc-pillar-label">Refund Timer</div>
-                  <div className="calc-pillar-val">7-Day Guarantee (120s Demo)</div>
+                  <div className="calc-pillar-val">7-Day Time-Lock Guarantee</div>
                 </div>
 
                 <div className="calc-pillar">
@@ -517,7 +517,7 @@ function App() {
                     </div>
                     <div className="calc-breakdown-row">
                       <span>BondFlow escrow fee</span>
-                      <strong>$0.00 (Free for Renters)</strong>
+                      <strong>$0.00 (Free for Tenants)</strong>
                     </div>
                     <div className="calc-breakdown-row">
                       <span>Network gas confirmation</span>
@@ -534,23 +534,6 @@ function App() {
           </section>
         )}
       </main>
-
-      {/* Evaluator Footer Strip */}
-      <footer className="demo-footer">
-        <div className="demo-footer-container">
-          <div className="demo-footer-left">
-            <span className="demo-footer-brand">BONDFLOW PROTOCOL</span>
-            <span className="demo-footer-sep">•</span>
-            <span>FinTech Blockchain Engineering Mini Project</span>
-          </div>
-          <div className="demo-footer-right">
-            <span>Anvil: <code>31337</code></span>
-            <span>Sepolia: <code>11155111</code></span>
-            <span>EIP-5192 Soulbound</span>
-            <span>Chainlink ETH/USD V3</span>
-          </div>
-        </div>
-      </footer>
     </div>
   );
 }

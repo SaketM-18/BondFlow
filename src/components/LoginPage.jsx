@@ -20,11 +20,10 @@ export default function LoginPage({ onLogin, onDemoLogin }) {
         {/* Brand */}
         <div className="login-brand-header">
           <BrandLogo />
-          <span className="login-badge">FINTECH PROTOCOL</span>
         </div>
 
         <h1 className="login-title">
-          Sign In to BondFlow
+          Sign In
         </h1>
 
         <p className="login-subtitle">
@@ -58,7 +57,7 @@ export default function LoginPage({ onLogin, onDemoLogin }) {
               <span className="login-wallet-text">
                 {isConnected && address
                   ? `Wallet: ${address.slice(0, 6)}...${address.slice(-4)}`
-                  : 'MetaMask connection (optional for demo)'}
+                  : 'Connect Web3 Wallet (MetaMask)'}
               </span>
             </div>
             <CustomConnectWallet label="Connect Wallet" />
@@ -71,27 +70,18 @@ export default function LoginPage({ onLogin, onDemoLogin }) {
         </form>
 
         <div className="login-divider">
-          <span>OR DEMO SESSION</span>
+          <span>OR GUEST ACCESS</span>
         </div>
 
-        {/* Demo Login (No emojis, no lightning) */}
+        {/* Guest / Instant Preview */}
         <button
           type="button"
           onClick={onDemoLogin}
           className="login-btn-demo"
-          title="Instant access with pre-configured demo account"
+          title="Instant preview with pre-configured profile"
         >
-          <span>Launch Demo Session (Elena Ramos)</span>
+          <span>Explore as Guest (Elena Ramos)</span>
         </button>
-
-        {/* Rubric footer strip */}
-        <div className="login-card-footer">
-          <span>Problem Statements 7 &amp; 8</span>
-          <span>•</span>
-          <span>Chainlink Oracles</span>
-          <span>•</span>
-          <span>Soulbound Tokens</span>
-        </div>
       </div>
     </div>
   );

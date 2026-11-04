@@ -1381,11 +1381,11 @@ a {
 
 /* Price Panel */
 .bf-price-panel {
-  background: #050505;
+  background: rgba(255, 255, 255, 0.02);
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
-  padding: 14px 18px;
-  margin-bottom: 24px;
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+  margin-bottom: 20px;
 }
 
 .bf-price-row {
@@ -1395,13 +1395,16 @@ a {
 }
 
 .bf-price-label {
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .bf-price-value {
   font-family: var(--font-mono);
-  font-size: 15px;
+  font-size: 13.5px;
   font-weight: 600;
   color: #ffffff;
 }
@@ -1410,6 +1413,125 @@ a {
   font-size: 11.5px;
   color: var(--text-tertiary);
   margin: 4px 0 0;
+}
+
+/* Field Labels & Helper Descriptions */
+.bf-field-label {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 4px !important;
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  color: #ffffff !important;
+  margin-bottom: 8px !important;
+}
+
+.bf-field-label-desc {
+  display: block !important;
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  color: var(--text-secondary) !important;
+  line-height: 1.4 !important;
+  margin-top: 2px !important;
+}
+
+/* Subtle Security / Context Hint */
+.bf-subtle-hint {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.bf-subtle-hint svg {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+}
+
+/* Spinner Animation */
+@keyframes bf-spin-animation {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.bf-spin {
+  animation: bf-spin-animation 0.8s linear infinite;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+/* Financial Input Conversion Subtext */
+.bf-conversion-subtext {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+  padding: 0 2px;
+  font-size: 12px;
+  font-family: var(--font-mono);
+  color: var(--text-tertiary);
+}
+
+.bf-conversion-subtext .bf-conversion-val {
+  color: #22c55e;
+  font-weight: 500;
+}
+
+/* Escrow & Yield Summary Card */
+.bf-financial-summary-card {
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bf-summary-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.bf-summary-title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  font-family: var(--font-mono);
+}
+
+.bf-summary-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.bf-summary-row strong {
+  font-family: var(--font-mono);
+  color: #ffffff;
+  font-weight: 500;
+  font-size: 13px;
+}
+
+.bf-summary-row strong.accent-green {
+  color: #22c55e;
 }
 
 /* Lease Cards */
@@ -2544,6 +2666,78 @@ a {
   align-items: center;
   justify-content: center;
   color: var(--text-primary);
+}
+
+.portal-info-trigger-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.portal-info-trigger-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.35);
+  transform: scale(1.06);
+}
+
+.portal-info-trigger-btn.active {
+  background: #ffffff;
+  color: #000000;
+  border-color: #ffffff;
+  box-shadow: 0 0 14px rgba(255, 255, 255, 0.4);
+}
+
+.portal-box-spacer {
+  height: 14px;
+}
+
+.portal-info-drawer {
+  background: rgba(18, 18, 20, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  backdrop-filter: blur(14px);
+  animation: fadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  margin: 6px 0 10px;
+}
+
+.portal-info-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.portal-info-drawer-close {
+  background: transparent;
+  border: none;
+  color: var(--text-tertiary);
+  font-size: 13px;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+  transition: color 0.15s ease;
+}
+
+.portal-info-drawer-close:hover {
+  color: #ffffff;
+}
+
+.portal-info-drawer-body {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
 }
 
 .portal-box-title {

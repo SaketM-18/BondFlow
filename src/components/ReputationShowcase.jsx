@@ -28,7 +28,7 @@ const TIER_CONFIG = {
     border: 'rgba(251, 191, 36, 0.4)',
     bg: 'linear-gradient(135deg, rgba(245, 158, 11, 0.15), rgba(217, 119, 6, 0.15))',
     discount: '15% Deposit Reduction',
-    desc: 'Trusted renter with 6+ on-time monthly rent payments.',
+    desc: 'Trusted tenant with 6+ on-time monthly rent payments.',
   },
   2: {
     name: 'Platinum',
@@ -375,7 +375,7 @@ export default function ReputationShowcase({ onBack }) {
               style={{ fontSize: '12px', padding: '6px 14px' }}
               onClick={onBack}
             >
-              Back to Renter Portal
+              Back to Tenant Portal
             </button>
           )}
         </div>

@@ -91,6 +91,7 @@ export default function TenantLeaseDashboard({ onViewPassport }) {
 
     setLoading(true);
     setError("");
+    const startTime = Date.now();
     try {
       const nextId = await publicClient.readContract({
         address: BONDFLOW_ADDRESS,
@@ -132,6 +133,11 @@ export default function TenantLeaseDashboard({ onViewPassport }) {
         } catch (readError) {
           console.warn(`Could not read lease ${id}:`, readError);
         }
+      }
+
+      const elapsed = Date.now() - startTime;
+      if (elapsed < 500) {
+        await new Promise((r) => setTimeout(r, 500 - elapsed));
       }
 
       setLeases(results);
@@ -402,7 +408,7 @@ Tamper-proof client-side SHA-256 seal anchored to EVM smart contract.`;
     return (
       <section className="bf-card" style={{ textAlign: "center", padding: "48px 24px" }}>
         <h3 style={{ fontSize: "20px", color: "#ffffff", margin: "0 0 8px" }}>
-          Connect Renter Wallet
+          Connect Tenant Wallet
         </h3>
         <p style={{ color: "var(--text-secondary)", maxWidth: "460px", margin: "0 auto" }}>
           Connect the wallet assigned by your landlord to inspect agreements, lock escrow with oracle pricing, pay rent, and claim refunds.
@@ -427,7 +433,7 @@ Tamper-proof client-side SHA-256 seal anchored to EVM smart contract.`;
       {/* Top Action Row */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px", marginBottom: "20px" }}>
         <div>
-          <span className="small-label">RENTER PORTAL</span>
+          <span className="small-label">TENANT PORTAL</span>
           <h2 style={{ fontSize: "24px", margin: "4px 0 0", color: "#ffffff" }}>
             Rental Agreements
           </h2>
@@ -437,10 +443,27 @@ Tamper-proof client-side SHA-256 seal anchored to EVM smart contract.`;
           <button
             type="button"
             className="bf-btn-outline"
+            style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
             onClick={loadLeases}
             disabled={loading}
           >
-            {loading ? "Refreshing..." : "Refresh"}
+            {loading && (
+              <svg
+                className="bf-spin"
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <circle cx="12" cy="12" r="10" strokeOpacity="0.25" />
+                <path d="M12 2a10 10 0 0 1 10 10" />
+              </svg>
+            )}
+            <span>{loading ? "Refreshing..." : "Refresh"}</span>
           </button>
 
           {onViewPassport && (
@@ -455,11 +478,11 @@ Tamper-proof client-side SHA-256 seal anchored to EVM smart contract.`;
         </div>
       </div>
 
-      {/* Renter Status Summary */}
+      {/* Tenant Status Summary */}
       <div className="passport-preview-card" style={{ marginBottom: "28px" }}>
         <div className="passport-badge-header">
           <span className="passport-tier-pill">
-            {hasPrimeBadge ? "Prime Tier Verified" : "Silver Renter Profile"}
+            {hasPrimeBadge ? "Prime Tier Verified" : "Silver Tenant Profile"}
           </span>
           <span className="passport-verified-chip">
             Connected: {shortenAddress(address)}

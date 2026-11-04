@@ -115,6 +115,7 @@ export default function LandlordLeaseCreation({ onLeaseCreated }) {
 
     setInspectionLoading(true);
     setInspectionError("");
+    const startTime = Date.now();
 
     try {
       const nextId = await publicClient.readContract({
@@ -153,6 +154,12 @@ export default function LandlordLeaseCreation({ onLeaseCreated }) {
         } catch (readError) {
           console.warn(`Could not inspect lease ${id}:`, readError);
         }
+      }
+
+      // Smooth UX: Ensure minimum 500ms duration so loading animation is clearly perceived
+      const elapsed = Date.now() - startTime;
+      if (elapsed < 500) {
+        await new Promise((r) => setTimeout(r, 500 - elapsed));
       }
 
       setInspectionLeases(results);
@@ -470,25 +477,30 @@ Tamper-proof client-side SHA-256 seal anchored to EVM smart contract.`;
         </div>
 
         {/* Oracle Indicator Strip */}
-        <div className="bf-price-panel" style={{ margin: "20px 0" }}>
+        <div className="bf-price-panel" style={{ margin: "16px 0 20px" }}>
           <div className="bf-price-row">
-            <span className="bf-price-label">Chainlink ETH/USD Live Feed</span>
+            <span className="bf-price-label">
+              <span className="calc-pulse-dot" style={{ display: 'inline-block', width: '6px', height: '6px', borderRadius: '50%', background: '#22c55e', marginRight: '6px' }} />
+              Chainlink ETH/USD Live Feed
+            </span>
             <span className="bf-price-value">1 ETH = {formatUSD(price)}</span>
           </div>
-          <p className="bf-price-meta">
-            Required Deposit: {requiredDepositETH} ETH (${deposit.toLocaleString()} USD)
-          </p>
+          {wizardStep === 2 && (
+            <p className="bf-price-meta">
+              Required Deposit: {requiredDepositETH} ETH (${deposit.toLocaleString()} USD)
+            </p>
+          )}
         </div>
 
         <form onSubmit={handleSubmit} className="bf-form">
           {/* STEP 1: Assign Tenant Address */}
           {wizardStep === 1 && (
-            <div className="wizard-step-content" style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
+            <div className="wizard-step-content" style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
               <div>
                 <label htmlFor="tenantAddress" className="bf-field-label">
-                  Tenant Ethereum Wallet Address
+                  <span>Tenant Wallet Address</span>
                   <span className="bf-field-label-desc">
-                    The renter connects this wallet to inspect, sign, and fund the escrow.
+                    The tenant connects this wallet to inspect, sign, and fund the escrow.
                   </span>
                 </label>
                 <input
@@ -505,20 +517,22 @@ Tamper-proof client-side SHA-256 seal anchored to EVM smart contract.`;
 
               {/* Shortcuts */}
               <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
-                <span className="small-label">SHORTCUTS:</span>
+                <span style={{ fontSize: "11px", color: "var(--text-tertiary)", letterSpacing: "0.5px", fontFamily: "var(--font-mono)" }}>
+                  QUICK FILL:
+                </span>
                 <button
                   type="button"
                   className="bf-btn-outline"
-                  style={{ fontSize: "12px", padding: "4px 10px" }}
+                  style={{ fontSize: "11.5px", padding: "3px 10px", borderRadius: "100px" }}
                   onClick={() => setTenantAddress(DEMO_TENANT_ADDRESS)}
                 >
-                  Demo Address (0x7099...79C8)
+                  Sample Tenant (0x7099...79C8)
                 </button>
                 {address && (
                   <button
                     type="button"
                     className="bf-btn-outline"
-                    style={{ fontSize: "12px", padding: "4px 10px" }}
+                    style={{ fontSize: "11.5px", padding: "3px 10px", borderRadius: "100px" }}
                     onClick={() => setTenantAddress(address)}
                   >
                     Connected Address
@@ -526,18 +540,18 @@ Tamper-proof client-side SHA-256 seal anchored to EVM smart contract.`;
                 )}
               </div>
 
-              <div className="jit-explanation-box">
-                <div className="jit-header">
-                  <strong>Role-Based Access Control</strong>
-                </div>
-                <p>
-                  Only the assigned tenant address can execute the signAndDeposit transaction to activate this contract.
-                </p>
+              <div className="bf-subtle-hint">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <circle cx="12" cy="12" r="10"/>
+                  <line x1="12" y1="16" x2="12" y2="12"/>
+                  <line x1="12" y1="8" x2="12.01" y2="8"/>
+                </svg>
+                <span>Only the assigned tenant address can execute the sign-and-deposit transaction to activate this contract.</span>
               </div>
 
               {error && <p className="bf-alert bf-alert-error">{error}</p>}
 
-              <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "12px" }}>
+              <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "8px" }}>
                 <button
                   type="button"
                   className="tempo-btn-primary"
@@ -555,7 +569,7 @@ Tamper-proof client-side SHA-256 seal anchored to EVM smart contract.`;
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "20px" }}>
                 <div>
                   <label htmlFor="rentUSD" className="bf-field-label">
-                    Monthly Rent (USD)
+                    <span>Monthly Rent (USD)</span>
                     <span className="bf-field-label-desc">Tenant pays this monthly on-chain</span>
                   </label>
                   <input
@@ -569,12 +583,15 @@ Tamper-proof client-side SHA-256 seal anchored to EVM smart contract.`;
                     className="bf-text-input"
                     required
                   />
-                  <p className="bf-help-text">Oracle Equivalent: {requiredRentETH} ETH</p>
+                  <div className="bf-conversion-subtext">
+                    <span>Oracle Rate</span>
+                    <span className="bf-conversion-val">≈ {requiredRentETH} ETH</span>
+                  </div>
                 </div>
 
                 <div>
                   <label htmlFor="depositUSD" className="bf-field-label">
-                    Security Deposit (USD)
+                    <span>Security Deposit (USD)</span>
                     <span className="bf-field-label-desc">Locked in 5% APY Yield Vault</span>
                   </label>
                   <input
@@ -588,27 +605,30 @@ Tamper-proof client-side SHA-256 seal anchored to EVM smart contract.`;
                     className="bf-text-input"
                     required
                   />
-                  <p className="bf-help-text">Oracle Equivalent: {requiredDepositETH} ETH</p>
+                  <div className="bf-conversion-subtext">
+                    <span>Oracle Rate</span>
+                    <span className="bf-conversion-val">≈ {requiredDepositETH} ETH</span>
+                  </div>
                 </div>
               </div>
 
-              {/* Mathematical Proof Box */}
-              <div className="fee-breakdown-table" style={{ margin: 0 }}>
-                <div className="breakdown-row">
-                  <span>Input USD Deposit</span>
-                  <strong>${deposit.toLocaleString()} USD</strong>
+              {/* Escrow & Yield Breakdown */}
+              <div className="bf-financial-summary-card">
+                <div className="bf-summary-header">
+                  <span className="bf-summary-title">Escrow &amp; Yield Overview</span>
+                  <span style={{ fontSize: "11px", color: "var(--text-tertiary)", fontFamily: "var(--font-mono)" }}>Non-Custodial</span>
                 </div>
-                <div className="breakdown-row">
-                  <span>Chainlink ETH/USD Rate</span>
-                  <strong>${price.toLocaleString()}</strong>
+                <div className="bf-summary-row">
+                  <span>Security Deposit Escrow</span>
+                  <strong>${deposit.toLocaleString()} USD ({requiredDepositETH} ETH)</strong>
                 </div>
-                <div className="breakdown-row">
-                  <span>Computed Wei / ETH</span>
-                  <strong style={{ color: "#ffffff" }}>{requiredDepositETH} ETH</strong>
+                <div className="bf-summary-row">
+                  <span>Vault Yield Rate</span>
+                  <strong>5.0% APY</strong>
                 </div>
-                <div className="breakdown-row">
-                  <span>Yield Accrual (5% APY)</span>
-                  <strong style={{ color: "var(--success)" }}>+${(deposit * 0.05).toFixed(2)}/year (returns to tenant)</strong>
+                <div className="bf-summary-row">
+                  <span>Est. Annual Tenant Yield</span>
+                  <strong className="accent-green">+${(deposit * 0.05).toFixed(2)} / year</strong>
                 </div>
               </div>
 
@@ -638,7 +658,7 @@ Tamper-proof client-side SHA-256 seal anchored to EVM smart contract.`;
             <div className="wizard-step-content" style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
               <div>
                 <label className="bf-field-label">
-                  Move-In Condition Video Seal
+                  <span>Move-In Condition Video Seal</span>
                   <span className="bf-field-label-desc">
                     Generates a 32-byte SHA-256 fingerprint in browser. The video remains private while the hash is anchored on-chain.
                   </span>
@@ -774,7 +794,7 @@ Tamper-proof client-side SHA-256 seal anchored to EVM smart contract.`;
                     Tx: {successReceipt.txHash.slice(0, 20)}... | Block #{successReceipt.blockNumber}
                   </span>
                   <span style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
-                    Switch to Renter portal to inspect, verify condition hash, and deposit.
+                    Switch to Tenant portal to inspect, verify condition hash, and deposit.
                   </span>
                 </div>
               )}
@@ -823,18 +843,54 @@ Tamper-proof client-side SHA-256 seal anchored to EVM smart contract.`;
           <button
             type="button"
             className="bf-btn-outline"
-            style={{ fontSize: "12px" }}
+            style={{ fontSize: "12px", display: "inline-flex", alignItems: "center", gap: "6px" }}
             onClick={loadInspectionLeases}
             disabled={inspectionLoading}
           >
-            {inspectionLoading ? "Refreshing..." : "Refresh Inspections"}
+            {inspectionLoading && (
+              <svg
+                className="bf-spin"
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <circle cx="12" cy="12" r="10" strokeOpacity="0.25" />
+                <path d="M12 2a10 10 0 0 1 10 10" />
+              </svg>
+            )}
+            <span>{inspectionLoading ? "Refreshing..." : "Refresh Inspections"}</span>
           </button>
         </div>
 
         {inspectionError && <p className="bf-alert bf-alert-error">{inspectionError}</p>}
         {inspectionNotice && <p className="bf-alert bf-alert-success">{inspectionNotice}</p>}
 
-        {inspectionLeases.length === 0 ? (
+        {inspectionLoading ? (
+          <div style={{ padding: "38px 16px", textAlign: "center" }}>
+            <div style={{ display: "inline-flex", alignItems: "center", gap: "10px", color: "var(--text-secondary)", fontSize: "13.5px" }}>
+              <svg
+                className="bf-spin"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <circle cx="12" cy="12" r="10" strokeOpacity="0.25" />
+                <path d="M12 2a10 10 0 0 1 10 10" />
+              </svg>
+              <span>Checking on-chain records for pending move-out inspections...</span>
+            </div>
+          </div>
+        ) : inspectionLeases.length === 0 ? (
           <div style={{ padding: "32px 16px", textAlign: "center", color: "var(--text-secondary)", fontSize: "13.5px" }}>
             No tenants are currently in the move-out inspection stage.
           </div>
