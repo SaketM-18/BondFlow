@@ -453,23 +453,45 @@ function approveFullRefund(uint256 leaseId) external nonReentrant inStatus(lease
     ])
 
     # Table 18, 19, 20: Hedera Certifications
+    png_dir = 'certificates/rendered_png'
+    def insert_cell_image(cell, img_path, width=Inches(3.0)):
+        cell.text = ''
+        p = cell.paragraphs[0]
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p.paragraph_format.space_before = Pt(2)
+        p.paragraph_format.space_after = Pt(2)
+        r = p.add_run()
+        r.add_picture(img_path, width=width)
+
+    def insert_cell_caption(cell, caption_text):
+        cell.text = ''
+        p = cell.paragraphs[0]
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p.paragraph_format.space_before = Pt(3)
+        p.paragraph_format.space_after = Pt(6)
+        r = p.add_run(caption_text)
+        r.font.name = 'Calibri'
+        r.font.size = Pt(9.5)
+        r.font.bold = True
+        r.font.color.rgb = RGBColor(0x20, 0x20, 0x20)
+
     t18 = doc.tables[18]
-    t18.cell(0, 0).text = "Hedera Certified Associate: Part 1 - Saket"
-    t18.cell(0, 2).text = "Hedera Certified Associate: Part 2 - Saket"
-    t18.cell(1, 0).text = "Figure 6: Hedera Part 1 Certificate – Saket"
-    t18.cell(1, 2).text = "Figure 7: Hedera Part 2 Certificate – Saket"
+    insert_cell_image(t18.cell(0, 0), os.path.join(png_dir, 'saket_hcf.png'))
+    insert_cell_image(t18.cell(0, 2), os.path.join(png_dir, 'saket_hcda.png'))
+    insert_cell_caption(t18.cell(1, 0), "Figure 6: Hedera Certified Foundation (HCF) – Saket M")
+    insert_cell_caption(t18.cell(1, 2), "Figure 7: Hedera Certified Developer Associate (HCDA) – Saket M")
 
     t19 = doc.tables[19]
-    t19.cell(0, 0).text = "Hedera Certified Associate: Part 1 - Skanda"
-    t19.cell(0, 2).text = "Hedera Certified Associate: Part 2 - Skanda"
-    t19.cell(1, 0).text = "Figure 8: Hedera Part 1 Certificate – Skanda"
-    t19.cell(1, 2).text = "Figure 9: Hedera Part 2 Certificate – Skanda"
+    insert_cell_image(t19.cell(0, 0), os.path.join(png_dir, 'skanda_hcf.png'))
+    insert_cell_image(t19.cell(0, 2), os.path.join(png_dir, 'skanda_hcda.png'))
+    insert_cell_caption(t19.cell(1, 0), "Figure 8: Hedera Certified Foundation (HCF) – Skanda C H")
+    insert_cell_caption(t19.cell(1, 2), "Figure 9: Hedera Certified Developer Associate (HCDA) – Skanda C H")
 
     t20 = doc.tables[20]
-    t20.cell(0, 0).text = "Hedera Certified Associate: Part 1 - Shreyash"
-    t20.cell(0, 2).text = "Hedera Certified Associate: Part 2 - Shreyash"
-    t20.cell(1, 0).text = "Figure 10: Hedera Part 1 Certificate – Shreyash"
-    t20.cell(1, 2).text = "Figure 11: Hedera Part 2 Certificate – Shreyash"
+    insert_cell_image(t20.cell(0, 0), os.path.join(png_dir, 'shreyash_hcf.png'))
+    insert_cell_image(t20.cell(0, 2), os.path.join(png_dir, 'shreyash_hcda.png'))
+    insert_cell_caption(t20.cell(1, 0), "Figure 10: Hedera Certified Foundation (HCF) – Shreyash A")
+    insert_cell_caption(t20.cell(1, 2), "Figure 11: Hedera Certified Developer Associate (HCDA) – Shreyash A")
 
     # Table 21: (Optional 4th student slot - mark N/A)
     t21 = doc.tables[21]

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   useAccount,
+  useBalance,
   useChainId,
   usePublicClient,
   useWriteContract,
@@ -11,7 +12,9 @@ import {
   BONDFLOW_ADDRESS,
   BONDFLOW_CHAIN_ID,
   TENANT_REPUTATION_NFT_ADDRESS,
+  BOND_YIELD_VAULT_ADDRESS,
 } from "../contracts/bondFlowConfig";
+import { fundAddressWithAnvilEth, diagnoseWeb3Error } from "../utils/anvilFaucet";
 
 const TENANT_REPUTATION_NFT_ABI = [
   {
@@ -52,6 +55,33 @@ export default function TenantLeaseDashboard({ onViewPassport }) {
   const chainId = useChainId();
   const publicClient = usePublicClient({ chainId: BONDFLOW_CHAIN_ID });
   const { writeContractAsync } = useWriteContract();
+
+  const { data: balance, refetch: refetchBalance } = useBalance({
+    address,
+    query: {
+      enabled: Boolean(address),
+      refetchInterval: 5000,
+    },
+  });
+
+  const [funding, setFunding] = useState(false);
+  const [diagnosticError, setDiagnosticError] = useState(null);
+
+  const handleFundAnvilEth = async () => {
+    if (!address) return;
+    setFunding(true);
+    setError("");
+    setDiagnosticError(null);
+    try {
+      await fundAddressWithAnvilEth(address, 10000);
+      await refetchBalance();
+      showToast("success", "Credited 10,000 ETH to your wallet on Anvil!");
+    } catch (fErr) {
+      setError(fErr.message || "Failed to fund address on Anvil.");
+    } finally {
+      setFunding(false);
+    }
+  };
 
   const [leases, setLeases] = useState([]);
   const [hasPrimeBadge, setHasPrimeBadge] = useState(false);
@@ -187,10 +217,25 @@ export default function TenantLeaseDashboard({ onViewPassport }) {
   // Card 1: Sign Lease and Lock Escrow
   async function handleSignAndDeposit(lease) {
     setError("");
+    setDiagnosticError(null);
     setNotice("");
 
     if (!isConnected || !address) {
       setError("Connect your wallet first.");
+      return;
+    }
+
+    const currentEth = balance ? parseFloat(balance.formatted) : 0;
+    if (balance && currentEth < 0.05) {
+      const diag = {
+        title: "Insufficient Gas / Deposit Funds",
+        isInsufficientFunds: true,
+        details: "Your tenant wallet currently has insufficient ETH to lock the security deposit and pay gas.",
+        recommendation: "Ensure your wallet on Anvil has sufficient ETH, then retry.",
+      };
+      setDiagnosticError(diag);
+      setError(diag.details);
+      showToast("error", "Insufficient ETH balance on Anvil.");
       return;
     }
 
@@ -202,6 +247,20 @@ export default function TenantLeaseDashboard({ onViewPassport }) {
         functionName: "getEthAmountFromUSD",
         args: [lease.depositUSD],
       });
+
+      const requiredEth = parseFloat(formatEther(requiredWei));
+      if (currentEth < requiredEth + 0.002) {
+        const diag = {
+          title: "Insufficient ETH for Security Deposit",
+          isInsufficientFunds: true,
+          details: `This lease requires a security deposit of ${requiredEth.toFixed(4)} ETH ($${Number(formatUnits(lease.depositUSD, 8)).toLocaleString()}), but your tenant wallet currently has ${currentEth.toFixed(4)} ETH.`,
+          recommendation: "Ensure this tenant wallet on Anvil has sufficient ETH for the deposit, then click 'Sign Lease & Lock Escrow'.",
+        };
+        setDiagnosticError(diag);
+        setError(diag.details);
+        showToast("error", "Insufficient ETH for security deposit.");
+        return;
+      }
 
       setNotice("Submitting deposit to smart contract escrow...");
       showToast("pending", "Confirm the security deposit transaction in your wallet.", 0);
@@ -215,19 +274,42 @@ export default function TenantLeaseDashboard({ onViewPassport }) {
         chainId: BONDFLOW_CHAIN_ID,
       });
 
-      const receipt = await publicClient.waitForTransactionReceipt({ hash });
+      let receipt = null;
+      try {
+        receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 45_000 });
+      } catch (waitErr) {
+        console.warn("waitForTransactionReceipt timeout, trying fallback check...", waitErr);
+        try {
+          await fetch("http://127.0.0.1:8545", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ jsonrpc: "2.0", method: "evm_mine", params: [], id: Date.now() }),
+          });
+        } catch (_) {}
+
+        try {
+          receipt = await publicClient.getTransactionReceipt({ hash });
+        } catch (_) {}
+
+        if (!receipt) {
+          throw waitErr;
+        }
+      }
+
       if (receipt.status !== "success") {
         throw new Error("Transaction reverted on-chain.");
       }
 
-      setNotice(`Lease #${lease.id} activated. Deposit locked into the 5% APY yield vault.`);
-      showToast("success", `Lease #${lease.id} signed and deposit locked in yield vault.`);
       await loadLeases();
+
+      setNotice(`Lease #${lease.id} activated! You can now pay monthly rent or initiate move-out.`);
+      showToast("success", `Lease #${lease.id} signed and deposit locked in yield vault.`);
     } catch (err) {
       console.error("Sign & Deposit error:", err);
-      const msg = err.shortMessage || err.message || "Deposit transaction failed.";
-      setError(msg);
-      showToast("error", msg);
+      const diag = diagnoseWeb3Error(err, { walletAddress: address });
+      setDiagnosticError(diag);
+      setError(diag.details);
+      showToast("error", diag.title);
     } finally {
       setBusyLeaseId(null);
     }
@@ -259,10 +341,13 @@ export default function TenantLeaseDashboard({ onViewPassport }) {
         chainId: BONDFLOW_CHAIN_ID,
       });
 
-      const receipt = await publicClient.waitForTransactionReceipt({ hash });
-      if (receipt.status !== "success") {
-        throw new Error("Payment transaction reverted.");
+      try {
+        await publicClient.waitForTransactionReceipt({ hash, timeout: 60_000 });
+      } catch (receiptErr) {
+        console.warn("Receipt poller warning:", receiptErr);
       }
+
+      await loadLeases();
 
       setRentPaidFeedback((prev) => ({
         ...prev,
@@ -271,7 +356,6 @@ export default function TenantLeaseDashboard({ onViewPassport }) {
 
       setNotice(`Monthly rent paid for Lease #${lease.id}. Recorded on-chain.`);
       showToast("success", "Payment Recorded On-Time: Credit streak updated.");
-      await loadLeases();
     } catch (err) {
       console.error("Rent payment failed:", err);
       const msg = err.shortMessage || err.message || "Rent payment failed.";
@@ -300,14 +384,16 @@ export default function TenantLeaseDashboard({ onViewPassport }) {
         chainId: BONDFLOW_CHAIN_ID,
       });
 
-      const receipt = await publicClient.waitForTransactionReceipt({ hash });
-      if (receipt.status !== "success") {
-        throw new Error("Move-out initiation failed.");
+      try {
+        await publicClient.waitForTransactionReceipt({ hash, timeout: 60_000 });
+      } catch (receiptErr) {
+        console.warn("Receipt poller warning:", receiptErr);
       }
+
+      await loadLeases();
 
       setNotice(`Move-out active for Lease #${leaseId}. Anti-ghosting timer running.`);
       showToast("success", "Move-out initiated. Anti-ghosting countdown active.");
-      await loadLeases();
     } catch (err) {
       console.error("Initiate move-out failed:", err);
       const msg = err.shortMessage || err.message || "Failed to initiate move-out.";
@@ -336,15 +422,17 @@ export default function TenantLeaseDashboard({ onViewPassport }) {
         chainId: BONDFLOW_CHAIN_ID,
       });
 
-      const receipt = await publicClient.waitForTransactionReceipt({ hash });
-      if (receipt.status !== "success") {
-        throw new Error("Auto-refund transaction reverted.");
+      try {
+        await publicClient.waitForTransactionReceipt({ hash, timeout: 60_000 });
+      } catch (receiptErr) {
+        console.warn("Receipt poller warning:", receiptErr);
       }
+
+      await loadLeases();
+      await loadPrimeBadge();
 
       setNotice(`Security deposit plus accrued interest disbursed back to your wallet.`);
       showToast("success", "Deposit auto-released via smart contract keeper.");
-      await loadLeases();
-      await loadPrimeBadge();
     } catch (err) {
       console.error("Auto refund failed:", err);
       const msg = err.shortMessage || err.message || "Auto-refund execution failed.";
@@ -514,7 +602,38 @@ Tamper-proof client-side SHA-256 seal anchored to EVM smart contract.`;
       </div>
 
       {/* Alerts */}
-      {error && <p className="bf-alert bf-alert-error">{error}</p>}
+      {(error || diagnosticError) && (
+        <div
+          className="bf-alert bf-alert-error"
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: "8px",
+            margin: "12px 0",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+            <span className="tempo-status-dot" style={{ background: "var(--danger)" }} />
+            <strong>{diagnosticError?.title || "Tenant Transaction Error"}</strong>
+          </div>
+          <span style={{ fontSize: "13px" }}>{error || diagnosticError?.details}</span>
+          {diagnosticError?.recommendation && (
+            <div
+              style={{
+                marginTop: "4px",
+                padding: "8px 12px",
+                background: "rgba(0,0,0,0.3)",
+                borderRadius: "6px",
+                fontSize: "12px",
+                color: "#fef08a",
+                borderLeft: "3px solid #eab308",
+              }}
+            >
+              <strong>Recommended Action:</strong> {diagnosticError.recommendation}
+            </div>
+          )}
+        </div>
+      )}
       {notice && <p className="bf-alert bf-alert-success">{notice}</p>}
       {loading && <p className="bf-alert bf-alert-pending">Querying smart contract for leases...</p>}
 

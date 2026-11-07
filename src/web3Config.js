@@ -20,10 +20,10 @@ export const anvil = defineChain({
 export const config = getDefaultConfig({
   appName: 'BondFlow',
   projectId: 'c4f79cc821944d9680842e34466bfbd',
-  chains: [sepolia, anvil],
+  chains: [anvil, sepolia],
   transports: {
-    [sepolia.id]: http(),
     [anvil.id]: http('http://127.0.0.1:8545'),
+    [sepolia.id]: http(),
   },
   ssr: false,
 });

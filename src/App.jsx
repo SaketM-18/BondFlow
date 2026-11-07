@@ -63,6 +63,35 @@ function App() {
   const calculatedEth = (numUsd / ethRate).toFixed(4);
   const estimatedYieldUsd = (numUsd * 0.05).toFixed(2);
 
+  const handleSwitchToAnvil = async () => {
+    if (typeof window !== 'undefined' && window.ethereum) {
+      try {
+        await window.ethereum.request({
+          method: 'wallet_switchEthereumChain',
+          params: [{ chainId: '0x7a69' }],
+        });
+      } catch (switchError) {
+        if (switchError.code === 4902 || switchError.message?.includes('Unrecognized')) {
+          try {
+            await window.ethereum.request({
+              method: 'wallet_addEthereumChain',
+              params: [
+                {
+                  chainId: '0x7a69',
+                  chainName: 'Anvil Local',
+                  rpcUrls: ['http://127.0.0.1:8545'],
+                  nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+                },
+              ],
+            });
+          } catch (addError) {
+            console.error('Failed to add Anvil network:', addError);
+          }
+        }
+      }
+    }
+  };
+
   // Login handler
   const handleLogin = (name) => {
     const finalName = name || 'Elena Ramos';
@@ -175,7 +204,7 @@ function App() {
         onDeleteAccount={handleDeleteAccount}
       />
 
-      {/* Tempo Minimalist Navbar - Dynamically Contextual */}
+      {/* Tempo Minimalist Navbar - Clean Segmented Navigation */}
       <header className="tempo-navbar">
         <div className="tempo-nav-left">
           <button
@@ -190,58 +219,91 @@ function App() {
             <BrandLogo />
           </button>
 
-          {/* DYNAMIC CONTEXTUAL NAVIGATION */}
-          <nav className="tempo-nav-links" aria-label="Main Navigation">
+          {/* 1-CLICK SEGMENTED PORTAL SWITCHER */}
+          <div className="tempo-portal-switcher" role="tablist" aria-label="Portal Navigation">
+            <button
+              type="button"
+              className={`tempo-portal-switcher-btn ${portalMode === 'hub' ? 'active' : ''}`}
+              onClick={() => {
+                setPortalMode('hub');
+                setHubSubTab('hub');
+              }}
+              role="tab"
+              aria-selected={portalMode === 'hub'}
+              title="Return to Main Portal Hub"
+            >
+              Hub
+            </button>
+
+            <button
+              type="button"
+              className={`tempo-portal-switcher-btn ${portalMode === 'tenant' ? 'active' : ''}`}
+              onClick={() => {
+                setPortalMode('tenant');
+                setTenantSubTab('leases');
+              }}
+              role="tab"
+              aria-selected={portalMode === 'tenant'}
+              title="Open Tenant Portal"
+            >
+              Tenant
+            </button>
+
+            <button
+              type="button"
+              className={`tempo-portal-switcher-btn ${portalMode === 'landlord' ? 'active' : ''}`}
+              onClick={() => {
+                setPortalMode('landlord');
+                setLandlordSubTab('dashboard');
+              }}
+              role="tab"
+              aria-selected={portalMode === 'landlord'}
+              title="Open Property Owner Portal"
+            >
+              Owner
+            </button>
+          </div>
+
+          {/* CONTEXTUAL SUB-NAV LINKS */}
+          <nav className="tempo-subnav" aria-label="Portal Sub-Navigation">
             {portalMode === 'hub' && (
               <>
                 <button
                   type="button"
-                  className={`tempo-nav-link ${hubSubTab === 'hub' ? 'active' : ''}`}
+                  className={`tempo-subnav-link ${hubSubTab === 'hub' ? 'active' : ''}`}
                   onClick={() => setHubSubTab('hub')}
                 >
-                  Portal Hub
+                  Overview
                 </button>
                 <button
                   type="button"
-                  className={`tempo-nav-link ${hubSubTab === 'calculator' ? 'active' : ''}`}
+                  className={`tempo-subnav-link ${hubSubTab === 'calculator' ? 'active' : ''}`}
                   onClick={() => setHubSubTab('calculator')}
                 >
-                  Calculator &amp; Info
+                  Yield Calculator
                 </button>
               </>
             )}
 
-            {/* ONLY TENANT TABS ARE VISIBLE WHEN IN TENANT PORTAL */}
             {portalMode === 'tenant' && (
               <>
                 <button
                   type="button"
-                  className="tempo-nav-back-pill"
-                  onClick={() => {
-                    setPortalMode('hub');
-                    setHubSubTab('hub');
-                  }}
-                  title="Return to choose between Tenant and Owner Portals"
-                >
-                  ← Switch Portal
-                </button>
-                <button
-                  type="button"
-                  className={`tempo-nav-link ${tenantSubTab === 'leases' ? 'active' : ''}`}
+                  className={`tempo-subnav-link ${tenantSubTab === 'leases' ? 'active' : ''}`}
                   onClick={() => setTenantSubTab('leases')}
                 >
-                  Tenant Dashboard
+                  Agreements
                 </button>
                 <button
                   type="button"
-                  className={`tempo-nav-link ${tenantSubTab === 'passport' ? 'active' : ''}`}
+                  className={`tempo-subnav-link ${tenantSubTab === 'passport' ? 'active' : ''}`}
                   onClick={() => setTenantSubTab('passport')}
                 >
                   Credit Passport
                 </button>
                 <button
                   type="button"
-                  className={`tempo-nav-link ${tenantSubTab === 'calculator' ? 'active' : ''}`}
+                  className={`tempo-subnav-link ${tenantSubTab === 'calculator' ? 'active' : ''}`}
                   onClick={() => setTenantSubTab('calculator')}
                 >
                   Calculator
@@ -249,33 +311,21 @@ function App() {
               </>
             )}
 
-            {/* ONLY PROPERTY OWNER TABS ARE VISIBLE WHEN IN OWNER PORTAL */}
             {portalMode === 'landlord' && (
               <>
                 <button
                   type="button"
-                  className="tempo-nav-back-pill"
-                  onClick={() => {
-                    setPortalMode('hub');
-                    setHubSubTab('hub');
-                  }}
-                  title="Return to choose between Tenant and Owner Portals"
-                >
-                  ← Switch Portal
-                </button>
-                <button
-                  type="button"
-                  className={`tempo-nav-link ${landlordSubTab === 'dashboard' ? 'active' : ''}`}
+                  className={`tempo-subnav-link ${landlordSubTab === 'dashboard' ? 'active' : ''}`}
                   onClick={() => setLandlordSubTab('dashboard')}
                 >
-                  Property Owner Dashboard
+                  Create &amp; Manage Leases
                 </button>
                 <button
                   type="button"
-                  className={`tempo-nav-link ${landlordSubTab === 'calculator' ? 'active' : ''}`}
+                  className={`tempo-subnav-link ${landlordSubTab === 'calculator' ? 'active' : ''}`}
                   onClick={() => setLandlordSubTab('calculator')}
                 >
-                  Calculator
+                  Yield Calculator
                 </button>
               </>
             )}
@@ -312,8 +362,14 @@ function App() {
             Log Out
           </button>
 
-          {/* Network Indicator */}
-          <div className="tempo-network-chip">
+          {/* Network Indicator (Click to Switch to Anvil) */}
+          <button
+            type="button"
+            className="tempo-network-chip"
+            onClick={handleSwitchToAnvil}
+            title="Click to force MetaMask to switch to Anvil Local (31337)"
+            style={{ cursor: 'pointer', background: 'none', border: '1px solid var(--border)' }}
+          >
             <span
               className="tempo-status-dot"
               style={{
@@ -325,7 +381,7 @@ function App() {
               }}
             />
             <span>{networkName}</span>
-          </div>
+          </button>
 
           {/* Custom Protected Wallet Connect Button */}
           <CustomConnectWallet label="Connect Wallet" />
@@ -345,19 +401,29 @@ function App() {
         {/* VIEW 2: TENANT PORTAL PAGES (ONLY VISIBLE WHEN IN TENANT MODE) */}
         {portalMode === 'tenant' && tenantSubTab === 'leases' && (
           <section className="tempo-workspace-container">
-            <div className="tempo-portal-breadcrumb">
-              <button
-                type="button"
-                className="tempo-back-link"
-                onClick={() => {
-                  setPortalMode('hub');
-                  setHubSubTab('hub');
-                }}
-              >
-                ← Back to Portal Selection
-              </button>
-              <span className="tempo-breadcrumb-sep">/</span>
-              <span className="tempo-breadcrumb-current">Tenant Dashboard</span>
+            <div className="tempo-nav-breadcrumb-bar">
+              <div className="tempo-breadcrumbs">
+                <button
+                  type="button"
+                  className="tempo-breadcrumb-item"
+                  onClick={() => {
+                    setPortalMode('hub');
+                    setHubSubTab('hub');
+                  }}
+                >
+                  <span>Hub</span>
+                </button>
+                <span className="tempo-breadcrumb-sep">/</span>
+                <span className="tempo-breadcrumb-item" style={{ cursor: 'default' }}>
+                  <span>Tenant Portal</span>
+                </span>
+                <span className="tempo-breadcrumb-sep">/</span>
+                <span className="tempo-breadcrumb-active">Rental Agreements</span>
+              </div>
+              <div className="tempo-current-role-badge">
+                <span className="tempo-role-dot" />
+                <span>Tenant Mode</span>
+              </div>
             </div>
             <TenantLeaseDashboard
               onViewPassport={() => setTenantSubTab('passport')}
@@ -367,27 +433,33 @@ function App() {
 
         {portalMode === 'tenant' && tenantSubTab === 'passport' && (
           <section className="tempo-workspace-container">
-            <div className="tempo-portal-breadcrumb">
-              <button
-                type="button"
-                className="tempo-back-link"
-                onClick={() => {
-                  setPortalMode('hub');
-                  setHubSubTab('hub');
-                }}
-              >
-                ← Back to Portal Selection
-              </button>
-              <span className="tempo-breadcrumb-sep">/</span>
-              <button
-                type="button"
-                className="tempo-back-link"
-                onClick={() => setTenantSubTab('leases')}
-              >
-                Tenant Dashboard
-              </button>
-              <span className="tempo-breadcrumb-sep">/</span>
-              <span className="tempo-breadcrumb-current">Soulbound Credit Passport</span>
+            <div className="tempo-nav-breadcrumb-bar">
+              <div className="tempo-breadcrumbs">
+                <button
+                  type="button"
+                  className="tempo-breadcrumb-item"
+                  onClick={() => {
+                    setPortalMode('hub');
+                    setHubSubTab('hub');
+                  }}
+                >
+                  <span>Hub</span>
+                </button>
+                <span className="tempo-breadcrumb-sep">/</span>
+                <button
+                  type="button"
+                  className="tempo-breadcrumb-item"
+                  onClick={() => setTenantSubTab('leases')}
+                >
+                  <span>Tenant Agreements</span>
+                </button>
+                <span className="tempo-breadcrumb-sep">/</span>
+                <span className="tempo-breadcrumb-active">Soulbound Credit Passport</span>
+              </div>
+              <div className="tempo-current-role-badge">
+                <span className="tempo-role-dot" />
+                <span>Tenant Mode</span>
+              </div>
             </div>
             <ReputationShowcase
               onBack={() => setTenantSubTab('leases')}
@@ -398,19 +470,29 @@ function App() {
         {/* VIEW 3: PROPERTY OWNER PORTAL PAGES (ONLY VISIBLE WHEN IN OWNER MODE) */}
         {portalMode === 'landlord' && landlordSubTab === 'dashboard' && (
           <section className="tempo-workspace-container">
-            <div className="tempo-portal-breadcrumb">
-              <button
-                type="button"
-                className="tempo-back-link"
-                onClick={() => {
-                  setPortalMode('hub');
-                  setHubSubTab('hub');
-                }}
-              >
-                ← Back to Portal Selection
-              </button>
-              <span className="tempo-breadcrumb-sep">/</span>
-              <span className="tempo-breadcrumb-current">Property Owner Dashboard</span>
+            <div className="tempo-nav-breadcrumb-bar">
+              <div className="tempo-breadcrumbs">
+                <button
+                  type="button"
+                  className="tempo-breadcrumb-item"
+                  onClick={() => {
+                    setPortalMode('hub');
+                    setHubSubTab('hub');
+                  }}
+                >
+                  <span>Hub</span>
+                </button>
+                <span className="tempo-breadcrumb-sep">/</span>
+                <span className="tempo-breadcrumb-item" style={{ cursor: 'default' }}>
+                  <span>Property Owner</span>
+                </span>
+                <span className="tempo-breadcrumb-sep">/</span>
+                <span className="tempo-breadcrumb-active">Lease Creation &amp; Management</span>
+              </div>
+              <div className="tempo-current-role-badge">
+                <span className="tempo-role-dot owner" />
+                <span>Property Owner Mode</span>
+              </div>
             </div>
             <LandlordLeaseCreation
               onLeaseCreated={() => {
@@ -424,115 +506,123 @@ function App() {
         {((portalMode === 'hub' && hubSubTab === 'calculator') ||
           (portalMode === 'tenant' && tenantSubTab === 'calculator') ||
           (portalMode === 'landlord' && landlordSubTab === 'calculator')) && (
-          <section className="tempo-workspace-container">
-            <div className="tempo-portal-breadcrumb">
-              <button
-                type="button"
-                className="tempo-back-link"
-                onClick={() => {
-                  if (portalMode === 'tenant') setTenantSubTab('leases');
-                  else if (portalMode === 'landlord') setLandlordSubTab('dashboard');
-                  else setHubSubTab('hub');
-                }}
-              >
-                ← Return to {portalMode === 'tenant' ? 'Tenant Dashboard' : portalMode === 'landlord' ? 'Owner Dashboard' : 'Portal Selection'}
-              </button>
-            </div>
-
-            <div className="tempo-calculator-card" style={{ maxWidth: '800px', margin: '20px auto 40px' }}>
-              <div className="calc-header">
-                <div className="calc-header-titles">
-                  <h3>Rental Deposit Protection Calculator</h3>
-                  <p>Real-time oracle conversion and escrow yield</p>
+            <section className="tempo-workspace-container">
+              <div className="tempo-nav-breadcrumb-bar">
+                <div className="tempo-breadcrumbs">
+                  <button
+                    type="button"
+                    className="tempo-breadcrumb-item"
+                    onClick={() => {
+                      if (portalMode === 'tenant') setTenantSubTab('leases');
+                      else if (portalMode === 'landlord') setLandlordSubTab('dashboard');
+                      else setHubSubTab('hub');
+                    }}
+                  >
+                    <span>← Return to {portalMode === 'tenant' ? 'Tenant Dashboard' : portalMode === 'landlord' ? 'Owner Dashboard' : 'Portal Selection'}</span>
+                  </button>
+                  <span className="tempo-breadcrumb-sep">/</span>
+                  <span className="tempo-breadcrumb-active">Escrow &amp; Yield Calculator</span>
                 </div>
-                <span className="calc-oracle-tag">
-                  <span className="calc-pulse-dot" />
-                  CHAINLINK ORACLE
-                </span>
-              </div>
-
-              {/* Input Card */}
-              <div className="calc-input-box">
-                <div className="calc-input-label-row">
-                  <span>Deposit Amount (USD)</span>
-                  <span>Live Peg</span>
-                </div>
-                <div className="calc-input-field-row">
-                  <input
-                    type="number"
-                    className="calc-input-field"
-                    value={calculatorUsd}
-                    onChange={(e) => setCalculatorUsd(e.target.value)}
-                    placeholder="2000"
-                    min="0"
-                    aria-label="Security deposit amount in USD"
-                  />
-                  <div className="calc-currency-pill">USD</div>
+                <div className="tempo-current-role-badge">
+                  <span className="tempo-role-dot" style={{ background: '#38bdf8' }} />
+                  <span>FinTech Simulator</span>
                 </div>
               </div>
 
-              {/* 3 Clean Pillars Grid */}
-              <div className="calc-pillars-grid">
-                <div className="calc-pillar">
-                  <div className="calc-pillar-label">Yearly Yield</div>
-                  <div className="calc-pillar-val green">+${estimatedYieldUsd} (5% APY)</div>
-                </div>
-
-                <div className="calc-pillar">
-                  <div className="calc-pillar-label">Refund Timer</div>
-                  <div className="calc-pillar-val">7-Day Time-Lock Guarantee</div>
-                </div>
-
-                <div className="calc-pillar">
-                  <div className="calc-pillar-label">Condition Proof</div>
-                  <div className="calc-pillar-val">SHA-256 Seal</div>
-                </div>
-              </div>
-
-              {/* Progressive Disclosure Fee Breakdown */}
-              <div className="calc-fee-disclosure">
-                <button
-                  type="button"
-                  className="calc-fee-toggle"
-                  onClick={() => setShowFeeBreakdown(!showFeeBreakdown)}
-                  aria-expanded={showFeeBreakdown}
-                >
-                  <span>{showFeeBreakdown ? 'Hide itemized fee breakdown' : 'Show itemized fee breakdown'}</span>
-                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px' }}>$0 PLATFORM FEES</span>
-                </button>
-
-                {showFeeBreakdown && (
-                  <div className="calc-fee-table">
-                    <div className="calc-breakdown-row">
-                      <span>Security deposit locked</span>
-                      <strong>${numUsd.toLocaleString()} USD ({calculatedEth} ETH)</strong>
-                    </div>
-                    <div className="calc-breakdown-row">
-                      <span>Chainlink live oracle rate</span>
-                      <strong>1 ETH = ${ethRate.toLocaleString()} USD</strong>
-                    </div>
-                    <div className="calc-breakdown-row">
-                      <span>Interest earned (5% APY)</span>
-                      <strong style={{ color: '#22c55e' }}>+${estimatedYieldUsd}/year (returned to you)</strong>
-                    </div>
-                    <div className="calc-breakdown-row">
-                      <span>BondFlow escrow fee</span>
-                      <strong>$0.00 (Free for Tenants)</strong>
-                    </div>
-                    <div className="calc-breakdown-row">
-                      <span>Network gas confirmation</span>
-                      <strong>~$0.45 (one-time on-chain confirmation)</strong>
-                    </div>
-                    <div className="calc-breakdown-row total-row">
-                      <span>Net refund upon move-out</span>
-                      <strong>${numUsd.toLocaleString()} + Interest</strong>
-                    </div>
+              <div className="tempo-calculator-card" style={{ maxWidth: '800px', margin: '20px auto 40px' }}>
+                <div className="calc-header">
+                  <div className="calc-header-titles">
+                    <h3>Rental Deposit Protection Calculator</h3>
+                    <p>Real-time oracle conversion and escrow yield</p>
                   </div>
-                )}
+                  <span className="calc-oracle-tag">
+                    <span className="calc-pulse-dot" />
+                    CHAINLINK ORACLE
+                  </span>
+                </div>
+
+                {/* Input Card */}
+                <div className="calc-input-box">
+                  <div className="calc-input-label-row">
+                    <span>Deposit Amount (USD)</span>
+                    <span>Live Peg</span>
+                  </div>
+                  <div className="calc-input-field-row">
+                    <input
+                      type="number"
+                      className="calc-input-field"
+                      value={calculatorUsd}
+                      onChange={(e) => setCalculatorUsd(e.target.value)}
+                      placeholder="2000"
+                      min="0"
+                      aria-label="Security deposit amount in USD"
+                    />
+                    <div className="calc-currency-pill">USD</div>
+                  </div>
+                </div>
+
+                {/* 3 Clean Pillars Grid */}
+                <div className="calc-pillars-grid">
+                  <div className="calc-pillar">
+                    <div className="calc-pillar-label">Yearly Yield</div>
+                    <div className="calc-pillar-val green">+${estimatedYieldUsd} (5% APY)</div>
+                  </div>
+
+                  <div className="calc-pillar">
+                    <div className="calc-pillar-label">Refund Timer</div>
+                    <div className="calc-pillar-val">7-Day Time-Lock Guarantee</div>
+                  </div>
+
+                  <div className="calc-pillar">
+                    <div className="calc-pillar-label">Condition Proof</div>
+                    <div className="calc-pillar-val">SHA-256 Seal</div>
+                  </div>
+                </div>
+
+                {/* Progressive Disclosure Fee Breakdown */}
+                <div className="calc-fee-disclosure">
+                  <button
+                    type="button"
+                    className="calc-fee-toggle"
+                    onClick={() => setShowFeeBreakdown(!showFeeBreakdown)}
+                    aria-expanded={showFeeBreakdown}
+                  >
+                    <span>{showFeeBreakdown ? 'Hide itemized fee breakdown' : 'Show itemized fee breakdown'}</span>
+                    <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px' }}>$0 PLATFORM FEES</span>
+                  </button>
+
+                  {showFeeBreakdown && (
+                    <div className="calc-fee-table">
+                      <div className="calc-breakdown-row">
+                        <span>Security deposit locked</span>
+                        <strong>${numUsd.toLocaleString()} USD ({calculatedEth} ETH)</strong>
+                      </div>
+                      <div className="calc-breakdown-row">
+                        <span>Chainlink live oracle rate</span>
+                        <strong>1 ETH = ${ethRate.toLocaleString()} USD</strong>
+                      </div>
+                      <div className="calc-breakdown-row">
+                        <span>Interest earned (5% APY)</span>
+                        <strong style={{ color: '#22c55e' }}>+${estimatedYieldUsd}/year (returned to you)</strong>
+                      </div>
+                      <div className="calc-breakdown-row">
+                        <span>BondFlow escrow fee</span>
+                        <strong>$0.00 (Free for Tenants)</strong>
+                      </div>
+                      <div className="calc-breakdown-row">
+                        <span>Network gas confirmation</span>
+                        <strong>~$0.45 (one-time on-chain confirmation)</strong>
+                      </div>
+                      <div className="calc-breakdown-row total-row">
+                        <span>Net refund upon move-out</span>
+                        <strong>${numUsd.toLocaleString()} + Interest</strong>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-          </section>
-        )}
+            </section>
+          )}
       </main>
     </div>
   );

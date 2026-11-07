@@ -1,18 +1,20 @@
 @import "tailwindcss";
 
 :root {
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   color: #e2e8f0;
-  background: #0a0e1a;
+  background: #090a0f;
 }
 
 html {
   min-width: 320px;
   min-height: 100%;
+  background: #090a0f;
 }
 
 body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
+  background: #090a0f;
 }

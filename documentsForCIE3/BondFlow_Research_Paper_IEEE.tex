@@ -1,6 +1,5 @@
 \documentclass[conference]{IEEEtran}
 \IEEEoverridecommandlockouts
-% The preceding line is only needed to identify funding in the first footnote. If that is unneeded, please comment it out.
 \usepackage{cite}
 \usepackage{amsmath,amssymb,amsfonts}
 \usepackage{algorithmic}
@@ -15,26 +14,12 @@
 
 \begin{document}
 
-\title{BondFlow: A Non-Custodial Decentralized Tenancy Escrow Protocol with Oracle-Driven Valuation, Yield Generation, and EIP-5192 Soulbound Credit Credentials\\
-}
+\title{BondFlow: A Non-Custodial Decentralized Tenancy Escrow Protocol with Oracle-Driven Valuation, Yield Generation, and EIP-5192 Soulbound Credit Credentials}
 
-\author{\IEEEauthorblockN{Saket M}
-\IEEEauthorblockA{\textit{Dept. of Computer Science \& Engineering} \\
-\textit{RV University}\\
-Bengaluru, India \\
-saketm.btech23@rvu.edu.in}
-\and
-\IEEEauthorblockN{Shreyash A}
-\IEEEauthorblockA{\textit{Dept. of Computer Science \& Engineering} \\
-\textit{RV University}\\
-Bengaluru, India \\
-shreyasha.btech23@rvu.edu.in}
-\and
-\IEEEauthorblockN{Skanda C H}
-\IEEEauthorblockA{\textit{Dept. of Computer Science \& Engineering} \\
-\textit{RV University}\\
-Bengaluru, India \\
-skandach.btech23@rvu.edu.in}
+\author{
+\IEEEauthorblockN{Saket M, Shreyash A, and Skanda C H}
+\IEEEauthorblockA{\textit{Department of Computer Science and Engineering} \\
+\textit{RV University}, Bengaluru, India}
 }
 
 \maketitle
@@ -83,14 +68,15 @@ The advent of standardized tokenized vaults (ERC-4626) transformed collateral ef
 \subsection{Soulbound Tokens and On-Chain Reputation}
 Weyl, Ohlhaver, and Buterin \cite{weyl2022} introduced the concept of Soulbound Tokens (SBTs)---non-transferable, publicly verifiable credentials bound permanently to an individual identity (``Soul''). To standardize programmatic interaction with SBTs, EIP-5192 \cite{tim2022} specified a minimal interface featuring \texttt{locked()} queries and immutable event emissions. Recent literature explores SBTs for academic degrees and DAO governance \cite{fan2023, zhang2023}. BondFlow is among the first protocols to formalize EIP-5192 within consumer tenancy, creating a decentralized, Sybil-resistant credit scoring passport.
 
-\section{System Architecture \& Protocol Design}
-The BondFlow architecture consists of four tightly coupled on-chain smart contracts interoperating with an off-chain cryptographic client and decentralized oracle infrastructure, as illustrated in Fig.~\ref{fig:architecture}.
-
-\begin{figure}[htbp]
-\centerline{\includegraphics[width=0.48\textwidth]{figure1_architecture.png}}
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.88\textwidth]{figure1_architecture.png}
 \caption{High-level architectural schema of the BondFlow decentralized tenancy escrow protocol, detailing interactions between tenant/landlord clients, Chainlink oracles, yield vaults, and EIP-5192 soulbound credentials.}
 \label{fig:architecture}
-\end{figure}
+\end{figure*}
+
+\section{System Architecture \& Protocol Design}
+The BondFlow architecture consists of four tightly coupled on-chain smart contracts interoperating with an off-chain cryptographic client and decentralized oracle infrastructure (Fig.~\ref{fig:architecture}).
 
 \subsection{Core Protocol Components}
 \begin{enumerate}
@@ -100,28 +86,31 @@ The BondFlow architecture consists of four tightly coupled on-chain smart contra
     \item \textit{Chainlink Price Consumer (\texttt{AggregatorV3Interface}):} Connects the protocol to live ETH/USD price pairs on Ethereum Mainnet and Layer-2 rollups. Enforces heartbeat checks, positive answer guards, and round completeness.
 \end{enumerate}
 
+\subsection{Protocol Interaction Workflows}
+The protocol executes across three sequential operational phases:
+\begin{itemize}
+    \item \textbf{Phase 1: Lease Publication \& Collateral Escrow (Fig.~\ref{fig:lease_creation}):} The landlord defines USD terms (e.g., \$500 monthly rent, \$1,500 deposit) and client-side hashes a walkthrough condition video into a 32-byte SHA-256 digest. Upon transaction broadcast, the lease enters the \texttt{Pending} state. The assigned tenant inspects the on-chain terms, verifies the video hash, and invokes \texttt{signAndDeposit()}. The contract queries Chainlink, converts \$1,500 into the exact Wei requirement, transfers collateral into \texttt{BondFlowVault}, and transitions the lease to \texttt{Active}.
+    \item \textbf{Phase 2: Monthly Rent Settlement (Fig.~\ref{fig:rent_payment}):} Each month, the tenant invokes \texttt{payMonthlyRent()}. The contract calculates the live Wei equivalent of the USD rent, transfers 100\% of the funds directly to the landlord's wallet, updates \texttt{nextRentDueDate}, and increments the tenant's on-time payment streak. Late payments increment a separate default counter, ensuring transparent reputational accountability.
+    \item \textbf{Phase 3: Move-Out Settlement \& Automated Release:} Upon vacating the premises, the tenant triggers \texttt{initiateMoveOut()}, setting a deterministic dispute deadline: $t_{\text{deadline}} = t_{\text{now}} + \Delta t_{\text{dispute}}$ (configured to 7 days in production, 120 seconds in evaluation mode). If the landlord confirms no damage, \texttt{approveRefund()} releases 100\% of the deposit plus accrued 5\% APY yield back to the tenant, triggering the minting of a Silver or Gold Soulbound Credit Badge (Fig.~\ref{fig:soulbound_nft}). If the landlord fails to act before $t_{\text{deadline}}$, the anti-ghosting mechanism unlocks \texttt{executeAutoRefund()}, enabling permissionless automated release to the tenant.
+\end{itemize}
+
 \begin{figure}[htbp]
-\centerline{\includegraphics[width=0.48\textwidth]{figure2_lease_creation.png}}
+\centering
+\includegraphics[width=\columnwidth]{figure2_lease_creation.png}
 \caption{UML Sequence diagram of the lease publication, off-chain video SHA-256 fingerprint anchoring, and oracle-pegged collateral deposit workflow.}
 \label{fig:lease_creation}
 \end{figure}
 
-\subsection{Protocol Interaction Workflows}
-The protocol executes across three sequential operational phases:
-\begin{itemize}
-    \item \textbf{Phase 1: Lease Agreement Publication \& Collateral Escrow (Fig.~\ref{fig:lease_creation}):} The landlord defines USD terms (e.g., \$500 monthly rent, \$1,500 deposit) and client-side hashes a walkthrough condition video into a 32-byte SHA-256 digest. Upon transaction broadcast, the lease enters the \texttt{Pending} state. The assigned tenant inspects the on-chain terms, verifies the video hash, and invokes \texttt{signAndDeposit()}. The contract queries Chainlink, converts \$1,500 into the exact Wei requirement, transfers collateral into \texttt{BondFlowVault}, and transitions the lease to \texttt{Active}.
-    \item \textbf{Phase 2: Recurring Rent Settlement \& Payment Streaks (Fig.~\ref{fig:rent_payment}):} Each month, the tenant invokes \texttt{payMonthlyRent()}. The contract calculates the live Wei equivalent of the USD rent, transfers 100\% of the funds directly to the landlord's wallet, updates \texttt{nextRentDueDate}, and increments the tenant's on-time payment streak. Late payments increment a separate default counter, ensuring transparent reputational accountability.
-    \item \textbf{Phase 3: Move-Out Settlement \& Anti-Ghosting Automated Release:} Upon vacating the premises, the tenant triggers \texttt{initiateMoveOut()}, setting a deterministic dispute deadline: $t_{\text{deadline}} = t_{\text{now}} + \Delta t_{\text{dispute}}$ (configured to 7 days in production, 120 seconds in evaluation mode). If the landlord confirms no damage, \texttt{approveRefund()} releases 100\% of the deposit plus accrued 5\% APY yield back to the tenant, triggering the minting of a Silver or Gold Soulbound Credit Badge (Fig.~\ref{fig:soulbound_nft}). If the landlord fails to act before $t_{\text{deadline}}$, the anti-ghosting mechanism unlocks \texttt{executeAutoRefund()}, enabling permissionless automated release to the tenant.
-\end{itemize}
-
 \begin{figure}[htbp]
-\centerline{\includegraphics[width=0.48\textwidth]{figure3_rent_payment.png}}
+\centering
+\includegraphics[width=\columnwidth]{figure3_rent_payment.png}
 \caption{Workflow for monthly rent settlement, Chainlink dynamic price conversion, landlord disbursement, and credit streak recording.}
 \label{fig:rent_payment}
 \end{figure}
 
 \begin{figure}[htbp]
-\centerline{\includegraphics[width=0.48\textwidth]{figure4_soulbound_nft.png}}
+\centering
+\includegraphics[width=\columnwidth]{figure4_soulbound_nft.png}
 \caption{EIP-5192 Soulbound Token architecture, depicting dynamic SVG on-chain rendering, payment history embedding, and non-transferability transfer blocks.}
 \label{fig:soulbound_nft}
 \end{figure}
@@ -177,85 +166,80 @@ To preserve tenant and landlord privacy while eliminating prohibitive on-chain s
 
 \section{Experimental Evaluation \& Security Analysis}
 \subsection{Empirical Gas Benchmarking}
-Gas consumption was profiled across 27 end-to-end integration test suites and 256 fuzzing iterations using Forge's gas-report module. Table~\ref{tab:gas} summarizes the execution costs alongside projected transaction fees on Ethereum Mainnet (assuming 25 gwei, \$2,500/ETH) and Layer-2 optimistic rollups (Base/Arbitrum, assuming 0.05 gwei, \$2,500/ETH).
+Gas consumption was profiled across 27 end-to-end integration test suites and 256 fuzzing iterations using Forge's gas-report module. Table~\ref{tab:gas} summarizes the execution costs alongside projected transaction fees on Layer-2 optimistic rollups (Base/Arbitrum, assuming 0.05 gwei, \$2,500/ETH).
 
 \begin{table}[htbp]
-\caption{Empirical Gas Consumption Benchmarks Across Core Lifecycle Functions (Foundry Test Harness)}
-\begin{center}
+\caption{Empirical Gas Benchmarks (Foundry Harness)}
+\label{tab:gas}
+\centering
+\resizebox{\columnwidth}{!}{%
 \begin{tabular}{lcccc}
 \toprule
-\textbf{Contract Function} & \textbf{Min Gas} & \textbf{Avg Gas} & \textbf{Max Gas} & \textbf{L2 Cost (\$)} \\
+\textbf{Function} & \textbf{Min Gas} & \textbf{Avg Gas} & \textbf{Max Gas} & \textbf{L2 Cost} \\
 \midrule
 \texttt{createLease()} & 22,571 & 140,742 & 141,631 & $<$ \$0.02 \\
 \texttt{signAndDeposit()} & 43,874 & 123,493 & 135,255 & $<$ \$0.02 \\
 \texttt{payMonthlyRent()} & 68,579 & 68,586 & 68,589 & $<$ \$0.01 \\
 \texttt{initiateMoveOut()} & 67,941 & 83,126 & 85,041 & $<$ \$0.01 \\
 \texttt{claimDeduction()} & 87,564 & 87,564 & 87,564 & $<$ \$0.01 \\
-\texttt{approveRefund() [w/ SBT]} & 92,100 & 94,200 & 118,450 & $<$ \$0.02 \\
+\texttt{approveRefund()} & 92,100 & 94,200 & 118,450 & $<$ \$0.02 \\
 \bottomrule
-\end{tabular}
-\label{tab:gas}
-\end{center}
+\end{tabular}%
+}
 \end{table}
 
-As demonstrated in Table~\ref{tab:gas}, typical recurring operations such as monthly rent settlement consume only 68,586 gas. On Layer-2 networks such as Base or Arbitrum, the total transaction fee is less than one cent, demonstrating that BondFlow achieves frictionless micro-transaction viability while completely bypassing legacy banking fees.
+As demonstrated in Table~\ref{tab:gas}, recurring monthly rent settlements consume only 68,586 gas. On Layer-2 networks, the fee is less than one cent, demonstrating micro-transaction viability while completely bypassing legacy banking fees.
 
 \subsection{Security and Threat Model Analysis}
-We evaluated BondFlow against the standard decentralized security vulnerability catalog. Table~\ref{tab:security} delineates the attack vectors analyzed, formal verification mechanisms deployed, and empirical outcomes.
+We evaluated BondFlow against standard decentralized security vulnerabilities. Table~\ref{tab:security} delineates the attack vectors analyzed, formal verification mechanisms deployed, and empirical outcomes.
 
-\begin{table}[htbp]
+\begin{table*}[t]
 \caption{Threat Model, Attack Vector Analysis, and Protocol Mitigation Strategies}
-\begin{center}
-\begin{tabular}{p{2.2cm}p{2.5cm}p{3.2cm}}
+\label{tab:security}
+\centering
+\begin{tabular}{p{3.2cm}p{4.8cm}p{8.5cm}}
 \toprule
 \textbf{Attack Vector} & \textbf{Vulnerability Mechanism} & \textbf{BondFlow Protocol Mitigation} \\
 \midrule
 Reentrancy Attack & Malicious contract re-entering refund logic to drain pool & NonReentrant mutexes on all external funds transfers; strict CEI pattern. \\
-\addlinespace
 Oracle Manipulation & Flash loans skewing spot prices during deposit execution & Chainlink decentralized multi-oracle nodes; staleness window $<$ 3600s; positive validation. \\
-\addlinespace
 Landlord Ghosting & Landlord refuses to sign off on deposit return & Automated 7-day timeout; default autonomous refund to tenant if no claim submitted. \\
-\addlinespace
 Sybil SBT Transfer & Tenant selling or transferring clean credit token & EIP-5192 \texttt{locked()} interface; reverts on all \texttt{transferFrom()} and \texttt{safeTransferFrom()}. \\
-\addlinespace
 Integer Exploits & Overflows/underflows during yield or fee calculation & Solidity 0.8.20 native overflow panics; explicit bounds validation on deposit math. \\
 \bottomrule
 \end{tabular}
-\label{tab:security}
-\end{center}
-\end{table}
+\end{table*}
+
+\begin{table*}[t]
+\caption{Feature Comparison Across Traditional Tenancy, Literature Proposals, and BondFlow}
+\label{tab:comparison}
+\centering
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Feature Metric} & \textbf{Traditional Tenancy} & \textbf{Latifi et al. \cite{latifi2019}} & \textbf{Karamitsos et al. \cite{karamitsos2018}} & \textbf{BondFlow (Ours)} \\
+\midrule
+Non-Custodial Escrow & No (Bank Account) & Yes (Dual Deposit) & Yes (Multi-Sig) & \textbf{Yes (Smart Vault)} \\
+Volatility Hedging & Fiat Only & None (Raw Crypto) & None (Raw Crypto) & \textbf{Chainlink Live Feed} \\
+Anti-Ghosting Time-Lock & No (Judicial Court) & No (Manual Consensus) & No (Deadlock) & \textbf{Yes (7-Day Auto)} \\
+Yield Generation & 0\% (Dead Capital) & 0\% (Locked) & 0\% (Locked) & \textbf{5.0\% APY (Tenant)} \\
+Portable Credit Profile & Fragmented / None & None & None & \textbf{EIP-5192 Soulbound} \\
+\bottomrule
+\end{tabular}
+\end{table*}
 
 \subsection{Comparative Feature Matrix}
 To position BondFlow within the state-of-the-art, Table~\ref{tab:comparison} compares its architectural capabilities against traditional custodial tenancy and existing academic blockchain leasing proposals.
 
-\begin{table}[htbp]
-\caption{Feature Comparison Across Traditional Tenancy, Literature Proposals, and BondFlow}
-\begin{center}
-\begin{tabular}{lcccc}
-\toprule
-\textbf{Feature Metric} & \textbf{Traditional} & \textbf{Latifi \cite{latifi2019}} & \textbf{Karamitsos \cite{karamitsos2018}} & \textbf{BondFlow (Ours)} \\
-\midrule
-Non-Custodial Escrow & No (Bank) & Yes (Dual) & Yes (MultiSig) & \textbf{Yes (Smart Vault)} \\
-Volatility Hedging & Fiat Only & None & None & \textbf{Chainlink Feed} \\
-Anti-Ghosting Time-Lock & No (Court) & No & No & \textbf{Yes (7-Day Auto)} \\
-Yield Generation & 0\% (Dead) & 0\% & 0\% & \textbf{5.0\% APY (Tenant)} \\
-Portable Credit Profile & Fragmented & None & None & \textbf{EIP-5192 Soulbound} \\
-\bottomrule
-\end{tabular}
-\label{tab:comparison}
-\end{center}
-\end{table}
-
 \section{Discussion \& Future Extensions}
 While BondFlow successfully resolves custody risk, dead capital, and reputation fragmentation, several avenues warrant future research:
 \begin{enumerate}
-    \item \textit{Decentralized Arbitration Integration:} When landlords submit damage deduction claims with conflicting walkthrough hashes, manual review is currently required. Integrating decentralized subjective arbitration platforms (such as Kleros or Aragon Court) will enable crowdsourced, economically incentivized juror staking to settle physical damage disputes without judicial recourse \cite{ast2018}.
-    \item \textit{Zero-Knowledge Proofs for Privacy-Preserving Credit:} Although Soulbound Tokens preserve tenancy records, publicly displaying payment amounts may leak personal financial data. In future iterations, we plan to implement zk-SNARK credentials (via Circom/SnarkJS) enabling tenants to prove $\text{Streak} \ge 12$ and $\text{DefaultCount} == 0$ without revealing absolute transaction magnitudes or landlord identity \cite{groth2016}.
-    \item \textit{Legal Enforceability and Ricardian Smart Contracts:} Bridging on-chain escrow with jurisdictional tenancy acts requires synthesizing code with Ricardian contracts. Embedding standardized digital signatures (EIP-712) of municipal lease agreements will establish dual-layer legal enforceability \cite{grigg2004}.
+    \item \textit{Decentralized Arbitration Integration:} Integrating subjective arbitration platforms (such as Kleros or Aragon Court) will enable crowdsourced juror staking to settle physical damage disputes without judicial recourse \cite{ast2018}.
+    \item \textit{Zero-Knowledge Proofs for Privacy-Preserving Credit:} In future iterations, we plan to implement zk-SNARK credentials (via Circom/SnarkJS) enabling tenants to prove payment discipline without revealing absolute transaction magnitudes or landlord identity \cite{groth2016}.
+    \item \textit{Legal Enforceability and Ricardian Smart Contracts:} Embedding standardized digital signatures (EIP-712) of municipal lease agreements will establish dual-layer legal enforceability \cite{grigg2004}.
 \end{enumerate}
 
 \section{Conclusion}
-This paper presented BondFlow, a decentralized, non-custodial tenancy escrow protocol that systematically eliminates counterparty trust in residential leasing. By combining automated dispute time-locks, Chainlink oracle volatility protection, ERC-4626 yield-bearing vaults, client-side SHA-256 walkthrough video proofs, and EIP-5192 Soulbound reputation tokens, BondFlow delivers an equitable, disintermediated paradigm for tenants and landlords. Empirical gas profiling on Foundry demonstrates micro-transaction feasibility ($<$ \$0.02 per operation on L2 rollups), while formal threat modeling confirms resilience against reentrancy, oracle corruption, and collateral lockup. BondFlow demonstrates the transformative potential of decentralized financial primitives in solving age-old real-world housing market inefficiencies.
+This paper presented BondFlow, a decentralized, non-custodial tenancy escrow protocol that systematically eliminates counterparty trust in residential leasing. By combining automated dispute time-locks, Chainlink oracle volatility protection, ERC-4626 yield-bearing vaults, client-side SHA-256 walkthrough video proofs, and EIP-5192 Soulbound reputation tokens, BondFlow delivers an equitable, disintermediated paradigm for tenants and landlords. Empirical gas profiling on Foundry demonstrates micro-transaction feasibility ($<$ \$0.02 per operation on L2 rollups), while formal threat modeling confirms resilience against reentrancy, oracle corruption, and collateral lockup.
 
 \begin{thebibliography}{00}
 \bibitem{swan2015} M. Swan, \textit{Blockchain: Blueprint for a new economy}. O'Reilly Media, Inc., 2015.
@@ -268,18 +252,18 @@ This paper presented BondFlow, a decentralized, non-custodial tenancy escrow pro
 \bibitem{latifi2019} S. Latifi, Y. Zhang, and L. Cheng, ``Blockchain-based automated leasing contracts with dual-deposit collateral,'' in \textit{IEEE Access}, vol. 7, pp. 13012--13024, 2019.
 \bibitem{karamitsos2018} I. Karamitsos, M. Papadaki, and G. F. Al Barghuthi, ``Design of the blockchain smart contract: A use case for real estate,'' \textit{J. Information Security}, vol. 9, no. 3, pp. 177--190, 2018.
 \bibitem{gudgeon2020} L. Gudgeon, P. Moreno-Sanchez, S. Roos, P. McCorry, and A. Gervais, ``SoK: Decentralized finance (DeFi),'' in \textit{Proc. Financial Cryptography and Data Security (FC)}, 2020, pp. 622--641.
-\bibitem{breidenbach2021} S. Breidenbach, C. Cachin, A. Chan, A. Coventry, S. Ellis, A. Juels, F. Kerschbaum, A. Miller, B. Magauran, D. Moroz, B. Sergey, and D. Stern, ``Chainlink 2.0: Next steps in the evolution of decentralized oracle networks,'' Chainlink Labs Whitepaper, 2021.
+\bibitem{breidenbach2021} S. Breidenbach et al., ``Chainlink 2.0: Next steps in the evolution of decentralized oracle networks,'' Chainlink Labs Whitepaper, 2021.
 \bibitem{frankenfield2022} J. Frankenfield and A. Lanza, ``ERC-4626: Tokenized vault standard,'' \textit{Ethereum Improvement Proposals}, no. 4626, May 2022.
-\bibitem{sharma2022} P. Sharma, R. Jindal, and M. Borah, ``Blockchain-based decentralized escrow framework for trustless real estate leasing,'' in \textit{Proc. IEEE Int. Conf. Advanced Computing \& Communication Systems (ICACCS)}, 2022, pp. 1420--1426.
-\bibitem{weyl2022} E. G. Weyl, P. Ohlhaver, and V. Buterin, ``Decentralized society: Finding Web3's soul,'' \textit{SSRN Electronic Journal}, May 2022, doi: 10.2139/ssrn.4105763.
+\bibitem{sharma2022} P. Sharma, R. Jindal, and M. Borah, ``Blockchain-based decentralized escrow framework for trustless real estate leasing,'' in \textit{Proc. IEEE ICACCS}, 2022, pp. 1420--1426.
+\bibitem{weyl2022} E. G. Weyl, P. Ohlhaver, and V. Buterin, ``Decentralized society: Finding Web3's soul,'' \textit{SSRN Electronic Journal}, May 2022.
 \bibitem{tim2022} T. Tim, M. T. Nejad, and F. S. Chen, ``EIP-5192: Minimal Soulbound NFTs,'' \textit{Ethereum Improvement Proposals}, no. 5192, Jul. 2022.
 \bibitem{fan2023} X. Fan, C. Liu, and Y. Xiao, ``Decentralized identity and reputation systems based on Soulbound Tokens,'' in \textit{IEEE Trans. Information Forensics and Security}, vol. 18, pp. 4310--4324, 2023.
 \bibitem{zhang2023} H. Zhang, R. Zhang, and Z. Liu, ``Sybil-resistant on-chain credit scoring via non-transferable token credentials,'' in \textit{IEEE Internet of Things Journal}, vol. 10, no. 14, pp. 12104--12117, 2023.
 \bibitem{ast2018} F. Ast and C. Lesaege, ``Kleros: A decentralized dispute resolution protocol,'' Short Paper, Kleros Whitepaper, 2018.
-\bibitem{groth2016} J. Groth, ``On the size of pairing-based non-interactive arguments,'' in \textit{Proc. Int. Conf. Theory and Applications of Cryptographic Techniques (EUROCRYPT)}, 2016, pp. 305--326.
+\bibitem{groth2016} J. Groth, ``On the size of pairing-based non-interactive arguments,'' in \textit{Proc. EUROCRYPT}, 2016, pp. 305--326.
 \bibitem{grigg2004} I. Grigg, ``The Ricardian contract,'' in \textit{Proc. 1st IEEE Int. Workshop Electronic Contracting (WEC)}, 2004, pp. 25--31.
-\bibitem{openzeppelin2023} OpenZeppelin, ``OpenZeppelin Contracts: Secure smart contract library for Ethereum,'' v5.0.0, 2023. [Online]. Available: https://github.com/OpenZeppelin/openzeppelin-contracts
-\bibitem{foundry2023} Foundry Development Team, ``Foundry: Fast, portable and modular toolkit for Ethereum application development,'' Paradigm, 2023. [Online]. Available: https://github.com/foundry-rs/foundry
+\bibitem{openzeppelin2023} OpenZeppelin, ``OpenZeppelin Contracts: Secure smart contract library for Ethereum,'' v5.0.0, 2023.
+\bibitem{foundry2023} Foundry Development Team, ``Foundry: Fast, portable and modular toolkit for Ethereum application development,'' Paradigm, 2023.
 \end{thebibliography}
 
 \end{document}

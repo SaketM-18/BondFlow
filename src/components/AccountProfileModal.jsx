@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useAccount, useBalance, useChainId } from 'wagmi';
+import { fundAddressWithAnvilEth, ANVIL_DEV_ACCOUNTS } from '../utils/anvilFaucet';
 
 export default function AccountProfileModal({
   isOpen,
@@ -24,6 +25,32 @@ export default function AccountProfileModal({
   const [name, setName] = useState(userName || 'Elena Ramos');
   const [avatar, setAvatar] = useState(userAvatar || '');
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [funding, setFunding] = useState(false);
+  const [copiedKey, setCopiedKey] = useState('');
+  const [faucetSuccess, setFaucetSuccess] = useState('');
+
+  const handleClaimFaucet = async () => {
+    if (!address) return;
+    setFunding(true);
+    setFaucetSuccess('');
+    try {
+      await fundAddressWithAnvilEth(address, 10000);
+      setFaucetSuccess('10,000 ETH successfully added to this wallet.');
+      setTimeout(() => setFaucetSuccess(''), 5000);
+    } catch (err) {
+      alert(err.message || 'Failed to fund wallet on Anvil');
+    } finally {
+      setFunding(false);
+    }
+  };
+
+  const handleCopy = (text, label) => {
+    if (navigator?.clipboard) {
+      navigator.clipboard.writeText(text);
+      setCopiedKey(label);
+      setTimeout(() => setCopiedKey(''), 2500);
+    }
+  };
 
   useEffect(() => {
     if (userName) setName(userName);
@@ -230,6 +257,131 @@ export default function AccountProfileModal({
                 <span>Balance: {formattedBalance}</span>
                 <span>Chain ID: {chainId || 31337}</span>
               </div>
+
+              {/* Faucet action for Anvil */}
+              {isConnected && (
+                <div style={{ marginTop: '4px', paddingTop: '8px', borderTop: '1px dashed var(--border-hairline)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>Need local test gas?</span>
+                    <button
+                      type="button"
+                      onClick={handleClaimFaucet}
+                      disabled={funding}
+                      style={{
+                        padding: '4px 12px',
+                        fontSize: '11.5px',
+                        background: '#10b981',
+                        border: 'none',
+                        borderRadius: 'var(--radius-pill)',
+                        color: '#ffffff',
+                        cursor: 'pointer',
+                        fontWeight: 600,
+                      }}
+                    >
+                      {funding ? 'Crediting...' : 'Claim 10,000 ETH'}
+                    </button>
+                  </div>
+                  {faucetSuccess && (
+                    <span style={{ fontSize: '11.5px', color: '#22c55e' }}>{faucetSuccess}</span>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Anvil Pre-Funded Test Accounts Reference */}
+            <div
+              style={{
+                padding: '12px 14px',
+                background: 'rgba(37, 99, 235, 0.08)',
+                border: '1px solid rgba(37, 99, 235, 0.25)',
+                borderRadius: 'var(--radius-md)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '8px',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '11.5px', fontWeight: 600, color: '#60a5fa' }}>
+                  Anvil Pre-Funded Dev Accounts (10,000 ETH each)
+                </span>
+                <span style={{ fontSize: '10.5px', color: 'var(--text-tertiary)' }}>
+                  Click to copy private key
+                </span>
+              </div>
+
+              {/* Landlord Dev Key */}
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  background: 'rgba(0,0,0,0.25)',
+                  padding: '6px 10px',
+                  borderRadius: '6px',
+                  fontSize: '11px',
+                }}
+              >
+                <div>
+                  <span style={{ color: '#93c5fd', fontWeight: 500 }}>Landlord (Acc 0): </span>
+                  <span style={{ fontFamily: 'var(--font-mono)', color: '#cbd5e1' }}>
+                    {ANVIL_DEV_ACCOUNTS.landlord.address.slice(0, 8)}...{ANVIL_DEV_ACCOUNTS.landlord.address.slice(-6)}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleCopy(ANVIL_DEV_ACCOUNTS.landlord.privateKey, 'landlord')}
+                  style={{
+                    background: 'none',
+                    border: '1px solid #3b82f6',
+                    color: '#60a5fa',
+                    borderRadius: '4px',
+                    padding: '2px 8px',
+                    fontSize: '10.5px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {copiedKey === 'landlord' ? 'Copied' : 'Copy Key'}
+                </button>
+              </div>
+
+              {/* Tenant Dev Key */}
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  background: 'rgba(0,0,0,0.25)',
+                  padding: '6px 10px',
+                  borderRadius: '6px',
+                  fontSize: '11px',
+                }}
+              >
+                <div>
+                  <span style={{ color: '#86efac', fontWeight: 500 }}>Tenant (Acc 1): </span>
+                  <span style={{ fontFamily: 'var(--font-mono)', color: '#cbd5e1' }}>
+                    {ANVIL_DEV_ACCOUNTS.tenant.address.slice(0, 8)}...{ANVIL_DEV_ACCOUNTS.tenant.address.slice(-6)}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleCopy(ANVIL_DEV_ACCOUNTS.tenant.privateKey, 'tenant')}
+                  style={{
+                    background: 'none',
+                    border: '1px solid #22c55e',
+                    color: '#86efac',
+                    borderRadius: '4px',
+                    padding: '2px 8px',
+                    fontSize: '10.5px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {copiedKey === 'tenant' ? 'Copied' : 'Copy Key'}
+                </button>
+              </div>
+
+              <span style={{ fontSize: '10.5px', color: 'var(--text-tertiary)', lineHeight: 1.3 }}>
+                <em>Note: If you see "Internal JSON-RPC error" in MetaMask, open MetaMask → Settings → Advanced → <strong>Clear activity tab data</strong>.</em>
+              </span>
             </div>
           </div>
 

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { useAccount, useChainId, usePublicClient, useWriteContract } from "wagmi";
+import { useAccount, useBalance, useChainId, usePublicClient, useWriteContract } from "wagmi";
 import { formatEther, parseEther } from "viem";
 import bondFlowAbi from "../abi-BondFlow-temp.json";
 import { BONDFLOW_ADDRESS, BONDFLOW_CHAIN_ID } from "../contracts/bondFlowConfig";
+import { fundAddressWithAnvilEth, diagnoseWeb3Error } from "../utils/anvilFaucet";
 
 const ETH_PRICE_URL =
   "https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd";
@@ -47,9 +48,22 @@ async function sha256File(file) {
 export default function LandlordLeaseCreation({ onLeaseCreated }) {
   const { address, isConnected } = useAccount();
   const chainId = useChainId();
-  const publicClient = usePublicClient();
+  const publicClient = usePublicClient({ chainId: BONDFLOW_CHAIN_ID });
   const { writeContractAsync } = useWriteContract();
   const fileInputRef = useRef(null);
+
+  // Live balance for gas estimation and faucet funding
+  const { data: balance, refetch: refetchBalance } = useBalance({
+    address,
+    query: {
+      enabled: Boolean(address),
+      refetchInterval: 5000,
+    },
+  });
+
+  const [funding, setFunding] = useState(false);
+  const [fundingNotice, setFundingNotice] = useState("");
+  const [diagnosticError, setDiagnosticError] = useState(null);
 
   // Progressive Wizard Step State (1: Tenant, 2: Rent & Deposit, 3: Video Proof)
   const [wizardStep, setWizardStep] = useState(1);
@@ -105,6 +119,78 @@ export default function LandlordLeaseCreation({ onLeaseCreated }) {
       window.clearInterval(intervalId);
     };
   }, []);
+
+  useEffect(() => {
+    setError("");
+    setDiagnosticError(null);
+  }, [address]);
+
+  const handleFundAnvilEth = async () => {
+    if (!address) {
+      setError("Connect your landlord wallet first to receive test ETH.");
+      return;
+    }
+    setFunding(true);
+    setFundingNotice("");
+    setError("");
+    setDiagnosticError(null);
+    try {
+      await fundAddressWithAnvilEth(address, 10000);
+      await refetchBalance();
+      setFundingNotice("10,000 ETH successfully credited to your wallet on Anvil.");
+      setTimeout(() => setFundingNotice(""), 6000);
+    } catch (err) {
+      console.error("Funding error:", err);
+      setError(err.message || "Failed to fund address on Anvil. Make sure Anvil is running on port 8545.");
+    } finally {
+      setFunding(false);
+    }
+  };
+
+  const handleSwitchToAnvil = async () => {
+    if (typeof window !== "undefined" && window.ethereum) {
+      try {
+        await window.ethereum.request({
+          method: "wallet_switchEthereumChain",
+          params: [{ chainId: "0x7a69" }],
+        });
+        setError("");
+        setDiagnosticError(null);
+        if (address) {
+          try {
+            await fundAddressWithAnvilEth(address, 10000);
+            await refetchBalance();
+          } catch (_) { }
+        }
+      } catch (switchError) {
+        if (switchError.code === 4902 || switchError.message?.includes("Unrecognized") || switchError.message?.includes("wallet_addEthereumChain")) {
+          try {
+            await window.ethereum.request({
+              method: "wallet_addEthereumChain",
+              params: [
+                {
+                  chainId: "0x7a69",
+                  chainName: "Anvil Local",
+                  rpcUrls: ["http://127.0.0.1:8545"],
+                  nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+                },
+              ],
+            });
+            setError("");
+            setDiagnosticError(null);
+            if (address) {
+              try {
+                await fundAddressWithAnvilEth(address, 10000);
+                await refetchBalance();
+              } catch (_) { }
+            }
+          } catch (addError) {
+            console.error("Failed to add Anvil network:", addError);
+          }
+        }
+      }
+    }
+  };
 
   // Load pending move-out inspections
   const loadInspectionLeases = async () => {
@@ -362,6 +448,7 @@ Tamper-proof client-side SHA-256 seal anchored to EVM smart contract.`;
   async function handleSubmit(event) {
     if (event) event.preventDefault();
     setError("");
+    setDiagnosticError(null);
     setSuccessReceipt(null);
 
     if (!isConnected || !address) {
@@ -374,9 +461,28 @@ Tamper-proof client-side SHA-256 seal anchored to EVM smart contract.`;
       return;
     }
 
+    // Check balance before sending transaction to prevent cryptic gas estimation failures
+    const currentEth = balance ? parseFloat(balance.formatted) : 0;
+    if (balance && currentEth < 0.001) {
+      const diag = {
+        title: "Insufficient Gas Funds (0 ETH on Anvil)",
+        isInsufficientFunds: true,
+        details: "Your connected MetaMask wallet currently has 0 ETH on the local Anvil network to pay gas fees.",
+        recommendation: "Ensure your landlord wallet on Anvil has sufficient ETH for gas, then try again.",
+      };
+      setDiagnosticError(diag);
+      setError(diag.details);
+      return;
+    }
+
     const tenant = tenantAddress.trim();
     const rent = Number(rentUSD);
     const deposit = Number(depositUSD);
+
+    if (tenant.toLowerCase() === address.toLowerCase()) {
+      setError("Cannot Create Lease: Your currently connected wallet is the same as the Tenant address (0x7099...79C8). A landlord cannot lease to themselves! Please switch your MetaMask wallet to Imported Account 1 (0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266) to publish the lease.");
+      return;
+    }
 
     if (!video || !videoHash || hashing) {
       setError("Please select or generate a walkthrough video and wait for the digital fingerprint to complete.");
@@ -397,7 +503,30 @@ Tamper-proof client-side SHA-256 seal anchored to EVM smart contract.`;
         chainId: BONDFLOW_CHAIN_ID,
       });
 
-      const receipt = await publicClient.waitForTransactionReceipt({ hash });
+      let receipt = null;
+      try {
+        receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 45_000 });
+      } catch (waitErr) {
+        console.warn("waitForTransactionReceipt timeout, trying fallback check...", waitErr);
+        // Trigger manual mine in case Anvil automine was delayed
+        try {
+          await fetch("http://127.0.0.1:8545", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ jsonrpc: "2.0", method: "evm_mine", params: [], id: Date.now() }),
+          });
+        } catch (_) { }
+
+        // Check if receipt is already available now
+        try {
+          receipt = await publicClient.getTransactionReceipt({ hash });
+        } catch (_) { }
+
+        if (!receipt) {
+          throw waitErr;
+        }
+      }
+
       if (receipt.status !== "success") {
         throw new Error("Transaction failed on-chain.");
       }
@@ -422,7 +551,9 @@ Tamper-proof client-side SHA-256 seal anchored to EVM smart contract.`;
       }
     } catch (err) {
       console.error("Create lease error:", err);
-      setError(err.shortMessage || err.message || "Failed to create lease.");
+      const diag = diagnoseWeb3Error(err, { tenantAddress, walletAddress: address });
+      setDiagnosticError(diag);
+      setError(diag.details);
     } finally {
       setSubmitting(false);
     }
@@ -432,6 +563,83 @@ Tamper-proof client-side SHA-256 seal anchored to EVM smart contract.`;
   const deposit = Number(depositUSD) || 0;
   const requiredDepositETH = price > 0 ? (deposit / price).toFixed(4) : "0.0000";
   const requiredRentETH = price > 0 ? (rent / price).toFixed(4) : "0.0000";
+
+  const renderDiagnosticBanner = () => {
+    if (!error && !diagnosticError && !fundingNotice) return null;
+
+    return (
+      <div style={{ display: "flex", flexDirection: "column", gap: "10px", margin: "14px 0" }}>
+        {fundingNotice && (
+          <div className="bf-alert bf-alert-success" style={{ margin: 0 }}>
+            {fundingNotice}
+          </div>
+        )}
+
+        {(error || diagnosticError) && (
+          <div
+            className="bf-alert bf-alert-error"
+            style={{
+              margin: 0,
+              display: "flex",
+              flexDirection: "column",
+              gap: "8px",
+              background: "rgba(239, 68, 68, 0.12)",
+              border: "1px solid rgba(239, 68, 68, 0.35)",
+              borderRadius: "8px",
+              padding: "12px 16px",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <span className="tempo-status-dot" style={{ background: "var(--danger)" }} />
+              <strong style={{ fontSize: "14px", color: "#f87171" }}>
+                {diagnosticError?.title || "Transaction Issue Detected"}
+              </strong>
+            </div>
+
+            <p style={{ margin: 0, fontSize: "13px", color: "var(--text-secondary)", lineHeight: 1.5 }}>
+              {error || diagnosticError?.details}
+            </p>
+
+            {diagnosticError?.recommendation && (
+              <div
+                style={{
+                  marginTop: "4px",
+                  padding: "8px 12px",
+                  background: "rgba(0,0,0,0.3)",
+                  borderRadius: "6px",
+                  fontSize: "12.5px",
+                  color: "#fef08a",
+                  borderLeft: "3px solid #eab308",
+                  lineHeight: 1.4,
+                }}
+              >
+                <strong>Recommended Action:</strong> {diagnosticError.recommendation}
+              </div>
+            )}
+
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", marginTop: "6px", alignItems: "center" }}>
+              {chainId !== BONDFLOW_CHAIN_ID && (
+                <button
+                  type="button"
+                  className="tempo-btn-primary"
+                  style={{ background: "#2563eb", padding: "6px 14px", fontSize: "12px" }}
+                  onClick={handleSwitchToAnvil}
+                >
+                  <span>Switch to Anvil Local (31337)</span>
+                </button>
+              )}
+
+              {diagnosticError?.isNonceDesync && (
+                <span style={{ fontSize: "11.5px", color: "#94a3b8" }}>
+                  Tip: In MetaMask, go to <strong>Settings → Advanced → Clear activity tab data</strong>.
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div>
@@ -513,6 +721,24 @@ Tamper-proof client-side SHA-256 seal anchored to EVM smart contract.`;
                   style={{ fontFamily: "var(--font-mono)", fontSize: "13.5px" }}
                   required
                 />
+                {tenantAddress && address && tenantAddress.trim().toLowerCase() === address.toLowerCase() && (
+                  <div style={{
+                    background: "rgba(244, 63, 94, 0.12)",
+                    border: "1px solid rgba(244, 63, 94, 0.3)",
+                    borderRadius: "6px",
+                    padding: "8px 12px",
+                    fontSize: "12px",
+                    color: "#f87171",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "6px",
+                    marginTop: "6px"
+                  }}>
+                    <span>
+                      This is your currently connected wallet in MetaMask. A landlord cannot lease to themselves. In MetaMask, switch to <strong>Imported Account 1 (0xf39F...2266)</strong> to publish the lease.
+                    </span>
+                  </div>
+                )}
               </div>
 
               {/* Shortcuts */}
@@ -542,14 +768,14 @@ Tamper-proof client-side SHA-256 seal anchored to EVM smart contract.`;
 
               <div className="bf-subtle-hint">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <circle cx="12" cy="12" r="10"/>
-                  <line x1="12" y1="16" x2="12" y2="12"/>
-                  <line x1="12" y1="8" x2="12.01" y2="8"/>
+                  <circle cx="12" cy="12" r="10" />
+                  <line x1="12" y1="16" x2="12" y2="12" />
+                  <line x1="12" y1="8" x2="12.01" y2="8" />
                 </svg>
                 <span>Only the assigned tenant address can execute the sign-and-deposit transaction to activate this contract.</span>
               </div>
 
-              {error && <p className="bf-alert bf-alert-error">{error}</p>}
+              {renderDiagnosticBanner()}
 
               <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "8px" }}>
                 <button
@@ -632,7 +858,7 @@ Tamper-proof client-side SHA-256 seal anchored to EVM smart contract.`;
                 </div>
               </div>
 
-              {error && <p className="bf-alert bf-alert-error">{error}</p>}
+              {renderDiagnosticBanner()}
 
               <div style={{ display: "flex", justifyContent: "space-between", marginTop: "12px" }}>
                 <button
@@ -784,7 +1010,7 @@ Tamper-proof client-side SHA-256 seal anchored to EVM smart contract.`;
                 </div>
               </div>
 
-              {error && <p className="bf-alert bf-alert-error">{error}</p>}
+              {renderDiagnosticBanner()}
 
               {/* Successful Publish Receipt */}
               {successReceipt && (
